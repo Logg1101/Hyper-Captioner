@@ -13,21 +13,28 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 from PIL import Image
 
 from hyper_captioner.caption_modes.base import BaseCaptionMode
+from hyper_captioner.caption_modes.character import CharacterCaptionMode
+from hyper_captioner.caption_modes.concept import ConceptCaptionMode
+from hyper_captioner.caption_modes.object import ObjectCaptionMode
 from hyper_captioner.caption_modes.registry import get_caption_mode
+from hyper_captioner.caption_modes.style import StyleCaptionMode
 from hyper_captioner.core.types import (
     CaptionFormat,
     CaptionMode,
     CaptionModeType,
     CaptionResult,
     CaptionToken,
+    CharacterExclusions,
     FactItem,
     ImageRecord,
     ModelSource,
     PresetConfig,
+    ReverseCaptionConfig,
     SemanticCategory,
     StructuredVisualFacts,
     TagCategory,
     TagItem,
+    TargetModel,
     TriggerConfig,
     TriggerPlacement,
     ValidationReport,
@@ -158,32 +165,58 @@ class DatasetPipeline:
         t0 = time.time()
 
         should_write_audit = write_audit or save_audit or kwargs.get("audit", False)
+        character_exclusions = kwargs.get("character_exclusions")
+        reverse_config = kwargs.get("reverse_config")
+        target_model = kwargs.get("target_model")
+        target_suppress_desc = kwargs.get("target_suppress_description", "")
+        keep_underscores = kwargs.get("keep_underscores", preset.keep_underscores)
 
         # 1. Resolve Active Caption Mode Contract
-        target_mode_spec = caption_mode
-        if target_mode_spec is None:
-            target_mode_spec = getattr(preset, "caption_mode", None)
-
-        mode: BaseCaptionMode
-        if isinstance(target_mode_spec, BaseCaptionMode):
-            mode = target_mode_spec
-        elif isinstance(target_mode_spec, (str, CaptionModeType)):
-            try:
-                mode = get_caption_mode(str(target_mode_spec).lower())
-            except KeyError:
-                spec_lower = str(target_mode_spec).lower()
-                if "style" in spec_lower:
-                    mode = get_caption_mode("style")
-                elif "outfit" in spec_lower:
-                    mode = get_caption_mode("outfit")
-                elif "pose" in spec_lower:
-                    mode = get_caption_mode("pose")
-                elif "concept" in spec_lower:
-                    mode = get_caption_mode("concept")
-                else:
-                    mode = get_caption_mode("character")
+        if character_exclusions is not None or caption_mode in ("dedicated_character", "character_tool"):
+            mode = CharacterCaptionMode(exclusions=character_exclusions)
+        elif reverse_config is not None:
+            lora_cat = reverse_config.lora_category.lower() if hasattr(reverse_config, "lora_category") else str(reverse_config).lower()
+            suppress_text = reverse_config.target_suppress_description if hasattr(reverse_config, "target_suppress_description") else target_suppress_desc
+            if lora_cat == "style":
+                mode = StyleCaptionMode(reverse=True)
+            elif lora_cat == "concept":
+                mode = ConceptCaptionMode(target_suppress_description=suppress_text, reverse=True)
+            elif lora_cat == "object":
+                mode = ObjectCaptionMode(target_suppress_description=suppress_text)
+            else:
+                mode = StyleCaptionMode(reverse=True)
+        elif caption_mode in ("reverse_style", "style_reverse"):
+            mode = StyleCaptionMode(reverse=True)
+        elif caption_mode in ("reverse_concept", "concept_reverse"):
+            mode = ConceptCaptionMode(target_suppress_description=target_suppress_desc, reverse=True)
+        elif caption_mode in ("reverse_object", "object_reverse", "object"):
+            mode = ObjectCaptionMode(target_suppress_description=target_suppress_desc)
         else:
-            mode = get_caption_mode("character")
+            target_mode_spec = caption_mode
+            if target_mode_spec is None:
+                target_mode_spec = getattr(preset, "caption_mode", None)
+
+            if isinstance(target_mode_spec, BaseCaptionMode):
+                mode = target_mode_spec
+            elif isinstance(target_mode_spec, (str, CaptionModeType)):
+                try:
+                    mode = get_caption_mode(str(target_mode_spec).lower())
+                except KeyError:
+                    spec_lower = str(target_mode_spec).lower()
+                    if "style" in spec_lower:
+                        mode = get_caption_mode("style")
+                    elif "outfit" in spec_lower:
+                        mode = get_caption_mode("outfit")
+                    elif "pose" in spec_lower:
+                        mode = get_caption_mode("pose")
+                    elif "concept" in spec_lower:
+                        mode = get_caption_mode("concept")
+                    elif any(k in spec_lower for k in ("general", "standard", "hybrid", "tag", "all")):
+                        mode = get_caption_mode("general")
+                    else:
+                        mode = get_caption_mode("character")
+            else:
+                mode = get_caption_mode("character")
 
         # 2. Resolve Caption Format
         if caption_format is not None:
@@ -299,9 +332,10 @@ class DatasetPipeline:
             filter_result=filter_result,
             trigger_cfg=trigger_cfg,
             format_type=c_format,
-            keep_underscores=preset.keep_underscores,
+            keep_underscores=keep_underscores,
             raw_joycaption=joy_text,
             execution_time=elapsed,
+            target_model=target_model,
         )
 
         # 11. Semantic Validator: Contradiction checks, safe auto-repair boundary
@@ -511,6 +545,7 @@ class DatasetPipeline:
                     caption_format=caption_format,
                     trigger_config=trigger_config,
                     write_audit=should_write_audit,
+                    **kwargs,
                 )
                 record.status = "completed"
                 record.caption = result.caption

@@ -30,7 +30,8 @@
   <nav class="nav-tabs">
     <button class="tab-btn active" data-tab="dataset-tab">📁 DATASET</button>
     <button class="tab-btn" data-tab="models-tab">⚙️ MODELS</button>
-    <button class="tab-btn" data-tab="captioning-tab">🚀 CAPTIONING</button>
+    <button class="tab-btn" data-tab="character-tab">🎭 CHARACTER CAPTIONER</button>
+    <button class="tab-btn" data-tab="general-tab">🌌 GENERAL / REVERSE CAPTIONER</button>
     <button class="tab-btn" data-tab="vocabulary-tab">📖 VOCABULARY</button>
     <button class="tab-btn" data-tab="review-tab">🔍 REVIEW</button>
     <button class="tab-btn" data-tab="export-tab">💾 EXPORT</button>
@@ -139,109 +140,188 @@
       </div>
     </section>
 
-    <!-- 3. CAPTIONING TAB -->
-    <section id="captioning-tab" class="tab-pane">
+    <!-- 3. CHARACTER CAPTIONER TAB -->
+    <section id="character-tab" class="tab-pane">
       <div class="grid-cols-2">
         <!-- Configuration Column -->
         <div class="card">
-          <div class="card-title">CAPTION GENERATION SETTINGS</div>
+          <div class="card-title">🎭 CHARACTER CAPTIONING CONFIGURATION</div>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
+            Captions what the character is doing (pose, expression, gaze, framing) while letting the trigger word learn the character's defining visual identity.
+          </p>
 
           <div class="form-group">
-            <label>Dataset Preset</label>
-            <div class="input-row">
-              <select id="preset-select">
-                <option value="Character LoRA">Character LoRA</option>
-                <option value="Style LoRA">Style LoRA</option>
-                <option value="Concept LoRA">Concept LoRA</option>
-                <option value="Danbooru Tag Only">Danbooru Tag Only</option>
-                <option value="Natural Language (Flux)">Natural Language (Flux)</option>
-              </select>
-              <button class="btn btn-secondary" id="save-preset-btn">Save As...</button>
-            </div>
-          </div>
-
-          <div class="grid-cols-3">
-            <div class="form-group">
-              <label>Caption Mode</label>
-              <select id="caption-mode-select">
-                <option value="character">Character Mode</option>
-                <option value="style">Style Mode</option>
-                <option value="outfit">Outfit Mode</option>
-                <option value="pose">Pose Mode</option>
-                <option value="concept">Concept Mode</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label>Caption Format</label>
-              <select id="caption-format-select">
-                <option value="tags">Tags (Comma-Separated)</option>
-                <option value="structured">Structured Phrases</option>
-                <option value="natural">Natural Prose</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label>Trigger Placement</label>
-              <select id="trigger-placement-select">
-                <option value="prepend">Prepend (Start)</option>
-                <option value="append">Append (End)</option>
-                <option value="wrap">Wrap (Start &amp; End)</option>
-                <option value="omit">Omit (No Trigger)</option>
-              </select>
-            </div>
+            <label>Character Trigger Word (Immutable at Position 0)</label>
+            <input type="text" id="char-trigger-input" placeholder="e.g. Vivian">
           </div>
 
           <div class="form-group">
-            <label>Character Trigger Word (Overrides Guesswork)</label>
-            <input type="text" id="trigger-word-input" placeholder="e.g. trigger_word">
+            <label>Target Architecture Formatting</label>
+            <select id="char-target-model-select">
+              <option value="sdxl">SDXL (Concise Comma-Separated Danbooru Tags)</option>
+              <option value="anima">Anima (Visual Tag Prefix + Declarative Pose Prose)</option>
+            </select>
           </div>
 
-          <div class="form-group">
-            <label>Character Reference Traits (e.g. hair, eyes, base clothing)</label>
-            <input type="text" id="ref-desc-input" placeholder="e.g. black long hair, red eyes, maid headdress">
+          <div class="form-group" style="margin-top:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <label style="margin:0; font-weight:bold; color:var(--cyan);">Configurable Exclusions (7 Categories)</label>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn btn-secondary" id="char-ex-all-btn" style="padding:2px 8px; font-size:11px;">Select All (Default)</button>
+                <button type="button" class="btn btn-secondary" id="char-ex-none-btn" style="padding:2px 8px; font-size:11px;">Clear All</button>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; background:var(--bg-card); padding:12px; border-radius:var(--radius-sm); border:1px solid var(--border-neon);">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="char-ex-hair" checked> Hair and Hairstyle
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="char-ex-eyes" checked> Eye Attributes
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="char-ex-face" checked> Facial Features &amp; Skin
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="char-ex-species" checked> Species / Anatomy (horns, ears, tails)
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="char-ex-clothing" checked> Clothing &amp; Outfits
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer;">
+                <input type="checkbox" id="char-ex-accessories" checked> Accessories &amp; Jewelry
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; cursor:pointer; grid-column: 1 / -1;">
+                <input type="checkbox" id="char-ex-body" checked> Body Characteristics (build, bust, traits)
+              </label>
+            </div>
           </div>
 
           <div class="form-group">
             <div style="display:flex; gap:20px; align-items:center; margin-top:8px;">
               <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-                <input type="checkbox" id="underscores-chk"> Keep Underscores (blue_eyes)
+                <input type="checkbox" id="char-underscores-chk"> Keep Underscores (blue_eyes)
               </label>
               <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-                <input type="checkbox" id="backup-chk" checked> Backup Before Run
+                <input type="checkbox" id="char-backup-chk" checked> Backup Before Run
               </label>
               <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-                <input type="checkbox" id="overwrite-chk"> Overwrite Existing
+                <input type="checkbox" id="char-overwrite-chk"> Overwrite Existing
               </label>
             </div>
           </div>
 
           <div style="display:flex; gap:12px; margin-top: 24px;">
-            <button class="btn btn-secondary" id="preview-5-btn" style="flex:1;">👁️ Preview 5 Images</button>
-            <button class="btn btn-primary" id="start-batch-btn" style="flex:2;">🚀 Start Batch Captioning</button>
+            <button class="btn btn-secondary" id="char-preview-btn" style="flex:1;">👁️ Preview 5 Images</button>
+            <button class="btn btn-primary" id="char-start-btn" style="flex:2;">🚀 Start Character Captioning</button>
           </div>
         </div>
 
         <!-- Execution & Live View Column -->
         <div class="card">
           <div class="card-title">
-            <span>BATCH PROCESSING MONITOR</span>
-            <button class="btn btn-danger" id="cancel-batch-btn" style="display:none; padding:4px 10px; font-size:11px;">Cancel Run</button>
+            <span>CHARACTER BATCH MONITOR</span>
+            <button class="btn btn-danger" id="char-cancel-btn" style="display:none; padding:4px 10px; font-size:11px;">Cancel Run</button>
           </div>
 
           <div class="progress-bar-container">
-            <div class="progress-bar" id="batch-progress-bar"></div>
+            <div class="progress-bar" id="char-progress-bar"></div>
           </div>
 
           <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:12px;">
-            <span id="batch-counter">0 / 0 Processed</span>
-            <span id="batch-percent">0.0%</span>
+            <span id="char-counter">0 / 0 Processed</span>
+            <span id="char-percent">0.0%</span>
           </div>
 
           <div class="form-group">
-            <label>Execution Stream (001 ✓, 002 ✓, ...)</label>
-            <div class="batch-log" id="batch-log-container">
-              <div style="color:var(--text-dim);">No active batch job. Click "Start Batch Captioning" to begin.</div>
+            <label>Live Stream Logs</label>
+            <div class="batch-log" id="char-log-container">
+              <div style="color:var(--text-dim);">No active character batch job. Click "Start Character Captioning" to begin.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. GENERAL / REVERSE CAPTIONER TAB -->
+    <section id="general-tab" class="tab-pane">
+      <div class="grid-cols-2">
+        <!-- Configuration Column -->
+        <div class="card">
+          <div class="card-title">🌌 UNIVERSAL REVERSE CAPTIONING CONFIGURATION</div>
+          <p style="font-size:12px; color:var(--text-muted); margin-bottom:14px;">
+            Describes visible scene context while strictly suppressing the target characteristics the LoRA is trained to learn.
+          </p>
+
+          <div class="grid-cols-2">
+            <div class="form-group">
+              <label>LoRA Training Category</label>
+              <select id="gen-lora-cat-select">
+                <option value="style">Style LoRA (Reverse: Describe content, exclude style/medium)</option>
+                <option value="concept">Concept LoRA (Reverse: Describe scene, exclude concept)</option>
+                <option value="object">Object LoRA (Reverse: Describe context, exclude object traits)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Target Architecture</label>
+              <select id="gen-target-model-select">
+                <option value="sdxl">SDXL (Concise Comma-Separated Danbooru Tags)</option>
+                <option value="anima">Anima (Visual Tag Prefix + Declarative Prose)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Trigger Word (Immutable at Position 0)</label>
+            <input type="text" id="gen-trigger-input" placeholder="e.g. CHNINKWSH">
+          </div>
+
+          <div class="form-group" id="gen-suppress-group" style="display:none;">
+            <label>Target Concept / Object to Suppress</label>
+            <input type="text" id="gen-suppress-input" placeholder="e.g. blue plasma aura, electric energy OR cyber broadsword">
+            <small style="color:var(--text-dim); font-size:11px;">Describes what traits belong to the learned target so the captioner can exclude them.</small>
+          </div>
+
+          <div class="form-group">
+            <div style="display:flex; gap:20px; align-items:center; margin-top:8px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                <input type="checkbox" id="gen-underscores-chk"> Keep Underscores (blue_eyes)
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                <input type="checkbox" id="gen-backup-chk" checked> Backup Before Run
+              </label>
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                <input type="checkbox" id="gen-overwrite-chk"> Overwrite Existing
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:12px; margin-top: 24px;">
+            <button class="btn btn-secondary" id="gen-preview-btn" style="flex:1;">👁️ Preview 5 Images</button>
+            <button class="btn btn-primary" id="gen-start-btn" style="flex:2;">🚀 Start Reverse Captioning</button>
+          </div>
+        </div>
+
+        <!-- Execution & Live View Column -->
+        <div class="card">
+          <div class="card-title">
+            <span>REVERSE BATCH MONITOR</span>
+            <button class="btn btn-danger" id="gen-cancel-btn" style="display:none; padding:4px 10px; font-size:11px;">Cancel Run</button>
+          </div>
+
+          <div class="progress-bar-container">
+            <div class="progress-bar" id="gen-progress-bar"></div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:12px;">
+            <span id="gen-counter">0 / 0 Processed</span>
+            <span id="gen-percent">0.0%</span>
+          </div>
+
+          <div class="form-group">
+            <label>Live Stream Logs</label>
+            <div class="batch-log" id="gen-log-container">
+              <div style="color:var(--text-dim);">No active reverse batch job. Click "Start Reverse Captioning" to begin.</div>
             </div>
           </div>
         </div>

@@ -271,7 +271,7 @@ class SemanticValidator:
                     continue
                 if self._filter.is_style_or_rendering(seg):
                     continue
-                if self._filter.is_content(seg):
+                if self._filter.is_pure_content(seg):
                     issues.append(
                         ValidationIssue(
                             severity="ERROR",
@@ -280,6 +280,23 @@ class SemanticValidator:
                             token=seg,
                         )
                     )
+                elif self._filter.is_content(seg):
+                    # Check if token object indicates an allowed style category
+                    is_allowed_cat = False
+                    if tokens:
+                        for tok in tokens:
+                            if tok.text.strip().lower() == seg.lower() and mode.is_category_allowed(tok.primary_category):
+                                is_allowed_cat = True
+                                break
+                    if not is_allowed_cat:
+                        issues.append(
+                            ValidationIssue(
+                                severity="ERROR",
+                                code="CONTENT_LEAK_IN_STYLE",
+                                message=f"Content leaked into style mode caption: '{seg}'",
+                                token=seg,
+                            )
+                        )
 
             # Check structured tokens if provided
             if tokens:
@@ -288,10 +305,7 @@ class SemanticValidator:
                         continue
                     if self._filter.is_style_or_rendering(tok.text):
                         continue
-                    if (
-                        tok.primary_category in mode.exclude_categories
-                        or self._filter.is_content(tok.text)
-                    ):
+                    if tok.primary_category in mode.exclude_categories or self._filter.is_pure_content(tok.text):
                         if not any(
                             i.code == "CONTENT_LEAK_IN_STYLE" and i.token == tok.text
                             for i in issues
@@ -366,8 +380,12 @@ class SemanticValidator:
         cleaned_cap, filler_issues = self._clean_filler_prose(caption)
         issues.extend(filler_issues)
 
-        # 2. Split into token segments by commas and normalize punctuation
-        raw_segments = [s.strip() for s in re.split(r",+", cleaned_cap) if s.strip()]
+        # 2. Strip JSON/dict category key headers, quotes, and brackets if model syntax leaked
+        cleaned_cap = re.sub(r'\b[a-zA-Z_]+["\']?\s*:\s*_?\[?', ' ', cleaned_cap)
+        cleaned_cap = re.sub(r'["\'\[\]{}]', ' ', cleaned_cap)
+
+        # Split into token segments by commas and normalize punctuation
+        raw_segments = [re.sub(r"^_+|_+$", "", s.strip()) for s in re.split(r",+", cleaned_cap) if s.strip() and re.sub(r"^_+|_+$", "", s.strip())]
 
         # 3. Clean subjective hype from non-locked segments
         cleaned_segments: List[str] = []
@@ -422,15 +440,22 @@ class SemanticValidator:
         if trigger_cfg is not None and trigger_cfg.word and trigger_cfg.word.strip():
             canonical_word = trigger_cfg.word.strip()
             canonical_lower = canonical_word.lower()
+            trig_no_sep = re.sub(r"[\s_]+", "", canonical_lower)
             case_sens = trigger_cfg.case_sensitive
             placement = trigger_cfg.placement
 
             def is_trig(t: str) -> bool:
-                return (
-                    t == canonical_word
-                    if case_sens
-                    else t.lower() == canonical_lower
-                )
+                if case_sens:
+                    return t == canonical_word
+                t_clean = t.strip().lower()
+                if t_clean == canonical_lower:
+                    return True
+                t_stripped = re.sub(r"^_+|_+$", "", t_clean)
+                if t_stripped == canonical_lower:
+                    return True
+                if re.sub(r"[\s_]+", "", t_stripped) == trig_no_sep:
+                    return True
+                return False
 
             trig_count = sum(1 for t in cleaned_segments if is_trig(t))
             non_trig_segments = [t for t in cleaned_segments if not is_trig(t)]
@@ -438,9 +463,12 @@ class SemanticValidator:
             # Deduplicate non-trigger segments (case-insensitive preserving first)
             deduped_non_trig: List[str] = []
             seen_tokens: Set[str] = set()
+            seen_no_sep: Set[str] = set()
             for t in non_trig_segments:
-                t_key = t.lower()
-                if t_key in seen_tokens:
+                t_clean = re.sub(r"^_+|_+$", "", t.strip())
+                t_key = t_clean.lower()
+                t_no_sep = re.sub(r"[\s_]+", "", t_key)
+                if t_key in seen_tokens or t_no_sep in seen_no_sep:
                     issues.append(
                         ValidationIssue(
                             severity="INFO",
@@ -451,7 +479,8 @@ class SemanticValidator:
                     )
                 else:
                     seen_tokens.add(t_key)
-                    deduped_non_trig.append(t)
+                    seen_no_sep.add(t_no_sep)
+                    deduped_non_trig.append(t_clean)
 
             # Assemble based on placement
             if placement == TriggerPlacement.PREPEND:

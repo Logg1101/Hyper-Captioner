@@ -26,7 +26,51 @@ document.addEventListener("DOMContentLoaded", () => {
   const vramDetails = document.getElementById("vram-details");
   const batchBadge = document.getElementById("batch-badge");
 
-  // Captioning Controls
+  // State
+  let activeBatchMode = "character"; // "character" | "general" | "legacy"
+  let activePreviewSource = "character"; // "character" | "general"
+
+  // Character Captioner Controls
+  const charTriggerInput = document.getElementById("char-trigger-input");
+  const charTargetModelSelect = document.getElementById("char-target-model-select");
+  const charExAllBtn = document.getElementById("char-ex-all-btn");
+  const charExNoneBtn = document.getElementById("char-ex-none-btn");
+  const charExHair = document.getElementById("char-ex-hair");
+  const charExEyes = document.getElementById("char-ex-eyes");
+  const charExFace = document.getElementById("char-ex-face");
+  const charExSpecies = document.getElementById("char-ex-species");
+  const charExClothing = document.getElementById("char-ex-clothing");
+  const charExAccessories = document.getElementById("char-ex-accessories");
+  const charExBody = document.getElementById("char-ex-body");
+  const charUnderscoresChk = document.getElementById("char-underscores-chk");
+  const charBackupChk = document.getElementById("char-backup-chk");
+  const charOverwriteChk = document.getElementById("char-overwrite-chk");
+  const charPreviewBtn = document.getElementById("char-preview-btn");
+  const charStartBtn = document.getElementById("char-start-btn");
+  const charCancelBtn = document.getElementById("char-cancel-btn");
+  const charProgressBar = document.getElementById("char-progress-bar");
+  const charCounter = document.getElementById("char-counter");
+  const charPercent = document.getElementById("char-percent");
+  const charLogContainer = document.getElementById("char-log-container");
+
+  // General / Reverse Captioner Controls
+  const genLoraCatSelect = document.getElementById("gen-lora-cat-select");
+  const genTargetModelSelect = document.getElementById("gen-target-model-select");
+  const genTriggerInput = document.getElementById("gen-trigger-input");
+  const genSuppressGroup = document.getElementById("gen-suppress-group");
+  const genSuppressInput = document.getElementById("gen-suppress-input");
+  const genUnderscoresChk = document.getElementById("gen-underscores-chk");
+  const genBackupChk = document.getElementById("gen-backup-chk");
+  const genOverwriteChk = document.getElementById("gen-overwrite-chk");
+  const genPreviewBtn = document.getElementById("gen-preview-btn");
+  const genStartBtn = document.getElementById("gen-start-btn");
+  const genCancelBtn = document.getElementById("gen-cancel-btn");
+  const genProgressBar = document.getElementById("gen-progress-bar");
+  const genCounter = document.getElementById("gen-counter");
+  const genPercent = document.getElementById("gen-percent");
+  const genLogContainer = document.getElementById("gen-log-container");
+
+  // Legacy Captioning Controls (fallback)
   const presetSelect = document.getElementById("preset-select");
   const captionModeSelect = document.getElementById("caption-mode-select");
   const captionFormatSelect = document.getElementById("caption-format-select");
@@ -94,7 +138,14 @@ document.addEventListener("DOMContentLoaded", () => {
       tabBtns.forEach(b => b.classList.remove("active"));
       tabPanes.forEach(p => p.classList.remove("active"));
       btn.classList.add("active");
-      document.getElementById(target).classList.add("active");
+      const targetPane = document.getElementById(target);
+      if (targetPane) targetPane.classList.add("active");
+
+      if (target === "character-tab") {
+        activeBatchMode = "character";
+      } else if (target === "general-tab") {
+        activeBatchMode = "general";
+      }
 
       if (target === "vocabulary-tab" && datasetPath) {
         loadVocabulary();
@@ -141,49 +192,90 @@ document.addEventListener("DOMContentLoaded", () => {
   pollHealth();
 
   // -----------------------------------------------------------
-  // Presets Loader
+  // Presets Loader (Legacy)
   // -----------------------------------------------------------
   async function loadPresets() {
     try {
       const res = await fetch("/api/presets");
       const data = await res.json();
       presetsData = data.details || {};
-      presetSelect.innerHTML = "";
-      data.presets.forEach(pName => {
-        const opt = document.createElement("option");
-        opt.value = pName;
-        opt.textContent = pName;
-        presetSelect.appendChild(opt);
-      });
+      if (presetSelect) {
+        presetSelect.innerHTML = "";
+        data.presets.forEach(pName => {
+          const opt = document.createElement("option");
+          opt.value = pName;
+          opt.textContent = pName;
+          presetSelect.appendChild(opt);
+        });
+      }
     } catch (e) {
       console.error("Failed to load presets:", e);
     }
   }
   loadPresets();
 
-  presetSelect.addEventListener("change", () => {
-    const p = presetsData[presetSelect.value];
-    if (p) {
-      if (p.caption_mode && captionModeSelect) {
-        if (p.caption_mode === "hybrid" || p.caption_mode === "tag") {
-          captionModeSelect.value = "character";
-        } else if (p.caption_mode === "natural") {
-          captionModeSelect.value = "character";
-          if (captionFormatSelect) captionFormatSelect.value = "natural";
+  if (presetSelect) {
+    presetSelect.addEventListener("change", () => {
+      const p = presetsData[presetSelect.value];
+      if (p) {
+        if (p.caption_mode && captionModeSelect) {
+          if (p.caption_mode === "hybrid" || p.caption_mode === "tag") {
+            captionModeSelect.value = "character";
+          } else if (p.caption_mode === "natural") {
+            captionModeSelect.value = "character";
+            if (captionFormatSelect) captionFormatSelect.value = "natural";
+          } else {
+            captionModeSelect.value = p.caption_mode;
+          }
+        }
+        if (p.caption_format && captionFormatSelect) captionFormatSelect.value = p.caption_format;
+        if (p.trigger_placement && triggerPlacementSelect) triggerPlacementSelect.value = p.trigger_placement;
+        if (p.lora_strategy && loraStrategySelect) loraStrategySelect.value = p.lora_strategy;
+        if (p.character) {
+          if (triggerWordInput) triggerWordInput.value = p.character.trigger_word || "";
+          if (refDescInput) refDescInput.value = p.character.reference_description || "";
+        }
+        if (p.keep_underscores !== undefined && underscoresChk) underscoresChk.checked = p.keep_underscores;
+      }
+    });
+  }
+
+  // -----------------------------------------------------------
+  // Character & General / Reverse Configuration Event Handlers
+  // -----------------------------------------------------------
+  if (charExAllBtn) {
+    charExAllBtn.addEventListener("click", () => {
+      [charExHair, charExEyes, charExFace, charExSpecies, charExClothing, charExAccessories, charExBody].forEach(chk => {
+        if (chk) chk.checked = true;
+      });
+    });
+  }
+
+  if (charExNoneBtn) {
+    charExNoneBtn.addEventListener("click", () => {
+      [charExHair, charExEyes, charExFace, charExSpecies, charExClothing, charExAccessories, charExBody].forEach(chk => {
+        if (chk) chk.checked = false;
+      });
+    });
+  }
+
+  if (genLoraCatSelect) {
+    genLoraCatSelect.addEventListener("change", () => {
+      const cat = genLoraCatSelect.value;
+      if (genSuppressGroup) {
+        if (cat === "concept" || cat === "object") {
+          genSuppressGroup.style.display = "block";
+          if (genSuppressInput) {
+            genSuppressInput.placeholder = (cat === "concept")
+              ? "e.g. blue plasma aura, electric energy"
+              : "e.g. cyber broadsword, ornate hilt";
+          }
         } else {
-          captionModeSelect.value = p.caption_mode;
+          genSuppressGroup.style.display = "none";
         }
       }
-      if (p.caption_format && captionFormatSelect) captionFormatSelect.value = p.caption_format;
-      if (p.trigger_placement && triggerPlacementSelect) triggerPlacementSelect.value = p.trigger_placement;
-      if (p.lora_strategy && loraStrategySelect) loraStrategySelect.value = p.lora_strategy;
-      if (p.character) {
-        if (triggerWordInput) triggerWordInput.value = p.character.trigger_word || "";
-        if (refDescInput) refDescInput.value = p.character.reference_description || "";
-      }
-      if (p.keep_underscores !== undefined && underscoresChk) underscoresChk.checked = p.keep_underscores;
-    }
-  });
+    });
+  }
 
   // -----------------------------------------------------------
   // Dataset Browse & Scan
@@ -289,6 +381,15 @@ document.addEventListener("DOMContentLoaded", () => {
       const data = await res.json();
       reviewCaptionText.value = data.caption || "";
 
+      const hasCap = (data.has_caption !== undefined)
+        ? Boolean(data.has_caption)
+        : Boolean(data.caption && data.caption.trim().length > 0);
+      item.has_caption = hasCap;
+      item.last_saved_caption = data.caption || "";
+      reviewStatusBadge.textContent = hasCap ? "Captioned" : "Missing Caption";
+      reviewStatusBadge.style.color = hasCap ? "var(--emerald)" : "var(--rose)";
+      updateGalleryBadge(index, hasCap);
+
       if (reviewValidationBadge) {
         const vStatus = (data.validation_status || "valid").toLowerCase();
         if (vStatus === "repaired") {
@@ -314,6 +415,17 @@ document.addEventListener("DOMContentLoaded", () => {
       renderProvenanceChips(tokenList);
     } catch (e) {
       console.error("Failed to load review item:", e);
+    }
+  }
+
+  function updateGalleryBadge(idx, hasCap) {
+    if (!galleryContainer) return;
+    const items = galleryContainer.querySelectorAll(".gallery-item");
+    if (items && items[idx]) {
+      const badge = items[idx].querySelector(".badge-captioned, .badge-missing");
+      if (badge) {
+        badge.className = hasCap ? "badge-captioned" : "badge-missing";
+      }
     }
   }
 
@@ -381,9 +493,12 @@ document.addEventListener("DOMContentLoaded", () => {
         })
       });
       const data = await res.json();
+      const hasCap = Boolean(newCap.length > 0);
+      item.has_caption = hasCap;
+      item.last_saved_caption = newCap;
       reviewStatusBadge.textContent = "Saved ✓";
       reviewStatusBadge.style.color = "var(--emerald)";
-      item.has_caption = true;
+      updateGalleryBadge(currentReviewIndex, hasCap);
     } catch (e) {
       alert("Failed to save caption: " + e.message);
     }
@@ -397,19 +512,45 @@ document.addEventListener("DOMContentLoaded", () => {
     reviewRegenBtn.textContent = "Regenerating...";
 
     try {
+      let regenPayload = {
+        image_path: item.path,
+        locked_tags: Array.from(lockedTagsSet)
+      };
+
+      if (activeBatchMode === "general") {
+        const cat = genLoraCatSelect ? genLoraCatSelect.value : "style";
+        regenPayload.caption_mode = cat;
+        regenPayload.trigger_word = genTriggerInput ? genTriggerInput.value.trim() : "";
+        regenPayload.target_model = genTargetModelSelect ? genTargetModelSelect.value : "sdxl";
+        regenPayload.target_suppress_description = genSuppressInput ? genSuppressInput.value.trim() : "";
+        regenPayload.keep_underscores = genUnderscoresChk ? genUnderscoresChk.checked : false;
+        regenPayload.reverse_config = {
+          enabled: true,
+          lora_category: cat,
+          trigger_word: regenPayload.trigger_word,
+          target_suppress_description: regenPayload.target_suppress_description
+        };
+      } else {
+        // Character mode
+        regenPayload.caption_mode = "character";
+        regenPayload.trigger_word = charTriggerInput ? charTriggerInput.value.trim() : "";
+        regenPayload.target_model = charTargetModelSelect ? charTargetModelSelect.value : "sdxl";
+        regenPayload.keep_underscores = charUnderscoresChk ? charUnderscoresChk.checked : false;
+        regenPayload.character_exclusions = {
+          exclude_hair: charExHair ? charExHair.checked : true,
+          exclude_eyes: charExEyes ? charExEyes.checked : true,
+          exclude_facial_features: charExFace ? charExFace.checked : true,
+          exclude_species_anatomy: charExSpecies ? charExSpecies.checked : true,
+          exclude_clothing: charExClothing ? charExClothing.checked : true,
+          exclude_accessories: charExAccessories ? charExAccessories.checked : true,
+          exclude_body_characteristics: charExBody ? charExBody.checked : true
+        };
+      }
+
       const res = await fetch("/api/review/regenerate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          image_path: item.path,
-          preset_name: presetSelect.value,
-          caption_mode: captionModeSelect.value,
-          caption_format: captionFormatSelect ? captionFormatSelect.value : "tags",
-          trigger_placement: triggerPlacementSelect ? triggerPlacementSelect.value : "prepend",
-          trigger_word: triggerWordInput.value.trim(),
-          keep_underscores: underscoresChk.checked,
-          locked_tags: Array.from(lockedTagsSet)
-        })
+        body: JSON.stringify(regenPayload)
       });
       const data = await res.json();
       reviewCaptionText.value = data.caption || "";
@@ -437,13 +578,32 @@ document.addEventListener("DOMContentLoaded", () => {
             ? data.traceability
             : (data.tags || []));
       renderProvenanceChips(tokenList);
+      const hasCap = Boolean(data.caption && data.caption.trim().length > 0);
+      item.has_caption = hasCap;
+      item.last_saved_caption = data.caption || "";
       reviewStatusBadge.textContent = "Regenerated ✓";
-      item.has_caption = true;
+      reviewStatusBadge.style.color = "var(--emerald)";
+      updateGalleryBadge(currentReviewIndex, hasCap);
     } catch (e) {
       alert("Regeneration failed: " + e.message);
     } finally {
       reviewRegenBtn.disabled = false;
       reviewRegenBtn.textContent = "🔄 Regenerate (R)";
+    }
+  });
+
+  reviewCaptionText.addEventListener("input", () => {
+    if (!galleryImages || !galleryImages[currentReviewIndex]) return;
+    const item = galleryImages[currentReviewIndex];
+    const currentVal = reviewCaptionText.value.trim();
+    const savedVal = (item.last_saved_caption || "").trim();
+    if (currentVal !== savedVal) {
+      reviewStatusBadge.textContent = "Unsaved Changes";
+      reviewStatusBadge.style.color = "var(--amber)";
+    } else {
+      const hasCap = Boolean(savedVal.length > 0);
+      reviewStatusBadge.textContent = hasCap ? "Captioned" : "Missing Caption";
+      reviewStatusBadge.style.color = hasCap ? "var(--emerald)" : "var(--rose)";
     }
   });
 
@@ -480,41 +640,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // -----------------------------------------------------------
   // Preview System
   // -----------------------------------------------------------
-  previewBtn.addEventListener("click", async () => {
-    datasetPath = datasetPathInput.value.trim();
-    if (!datasetPath) {
-      alert("Please specify a dataset folder first.");
-      return;
-    }
-
-    previewBtn.disabled = true;
-    previewBtn.textContent = "Generating 5 Previews...";
-
-    try {
-      const res = await fetch("/api/batch/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          dataset_path: datasetPath,
-          preset_name: presetSelect.value,
-          sample_count: 5,
-          caption_mode: captionModeSelect.value,
-          caption_format: captionFormatSelect ? captionFormatSelect.value : "tags",
-          trigger_placement: triggerPlacementSelect ? triggerPlacementSelect.value : "prepend",
-          trigger_word: triggerWordInput.value.trim(),
-          keep_underscores: underscoresChk.checked
-        })
-      });
-      const data = await res.json();
-      renderPreviewModal(data.previews || []);
-    } catch (e) {
-      alert("Preview generation failed: " + e.message);
-    } finally {
-      previewBtn.disabled = false;
-      previewBtn.textContent = "👁️ Preview 5 Images";
-    }
-  });
-
   function renderPreviewModal(previews) {
     previewModalBody.innerHTML = "";
     if (previews.length === 0) {
@@ -544,52 +669,350 @@ document.addEventListener("DOMContentLoaded", () => {
   modalCancelBtn.addEventListener("click", () => previewModal.classList.remove("active"));
   modalAcceptBtn.addEventListener("click", () => {
     previewModal.classList.remove("active");
-    startBatchBtn.click();
+    if (activePreviewSource === "character") {
+      if (charStartBtn) charStartBtn.click();
+    } else if (activePreviewSource === "general") {
+      if (genStartBtn) genStartBtn.click();
+    } else {
+      if (startBatchBtn) startBatchBtn.click();
+    }
   });
 
   // -----------------------------------------------------------
-  // Batch Execution & Progress Monitoring
+  // Character Captioner Batch & Preview Operations
   // -----------------------------------------------------------
-  startBatchBtn.addEventListener("click", async () => {
-    datasetPath = datasetPathInput.value.trim();
-    if (!datasetPath) {
-      alert("Please specify a dataset folder.");
-      return;
-    }
+  if (charPreviewBtn) {
+    charPreviewBtn.addEventListener("click", async () => {
+      datasetPath = datasetPathInput.value.trim();
+      if (!datasetPath) {
+        alert("Please specify a dataset folder first.");
+        return;
+      }
 
-    startBatchBtn.disabled = true;
-    cancelBatchBtn.style.display = "inline-flex";
+      charPreviewBtn.disabled = true;
+      charPreviewBtn.textContent = "Generating 5 Previews...";
+      activePreviewSource = "character";
 
-    try {
-      const res = await fetch("/api/batch/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      try {
+        const payload = {
           dataset_path: datasetPath,
-          preset_name: presetSelect.value,
-          caption_mode: captionModeSelect.value,
-          caption_format: captionFormatSelect ? captionFormatSelect.value : "tags",
-          trigger_placement: triggerPlacementSelect ? triggerPlacementSelect.value : "prepend",
-          trigger_word: triggerWordInput.value.trim(),
-          keep_underscores: underscoresChk.checked,
-          overwrite: overwriteChk.checked,
-          do_backup: backupChk.checked
-        })
-      });
-      const data = await res.json();
-      startBatchPolling();
-    } catch (e) {
-      alert("Failed to start batch: " + e.message);
-      startBatchBtn.disabled = false;
-      cancelBatchBtn.style.display = "none";
-    }
-  });
+          trigger_word: charTriggerInput ? charTriggerInput.value.trim() : "",
+          target_model: charTargetModelSelect ? charTargetModelSelect.value : "sdxl",
+          exclude_hair: charExHair ? charExHair.checked : true,
+          exclude_eyes: charExEyes ? charExEyes.checked : true,
+          exclude_facial_features: charExFace ? charExFace.checked : true,
+          exclude_species_anatomy: charExSpecies ? charExSpecies.checked : true,
+          exclude_clothing: charExClothing ? charExClothing.checked : true,
+          exclude_accessories: charExAccessories ? charExAccessories.checked : true,
+          exclude_body_characteristics: charExBody ? charExBody.checked : true,
+          sample_count: 5,
+          keep_underscores: charUnderscoresChk ? charUnderscoresChk.checked : false
+        };
 
-  cancelBatchBtn.addEventListener("click", async () => {
-    await fetch("/api/batch/cancel", { method: "POST" });
-    cancelBatchBtn.disabled = true;
-    cancelBatchBtn.textContent = "Cancelling...";
-  });
+        const res = await fetch("/api/character/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        renderPreviewModal(data.previews || []);
+      } catch (e) {
+        alert("Character preview generation failed: " + e.message);
+      } finally {
+        charPreviewBtn.disabled = false;
+        charPreviewBtn.textContent = "👁️ Preview 5 Images";
+      }
+    });
+  }
+
+  if (charStartBtn) {
+    charStartBtn.addEventListener("click", async () => {
+      datasetPath = datasetPathInput.value.trim();
+      if (!datasetPath) {
+        alert("Please specify a dataset folder.");
+        return;
+      }
+
+      charStartBtn.disabled = true;
+      if (charCancelBtn) charCancelBtn.style.display = "inline-flex";
+      activeBatchMode = "character";
+
+      try {
+        const payload = {
+          dataset_path: datasetPath,
+          trigger_word: charTriggerInput ? charTriggerInput.value.trim() : "",
+          target_model: charTargetModelSelect ? charTargetModelSelect.value : "sdxl",
+          exclude_hair: charExHair ? charExHair.checked : true,
+          exclude_eyes: charExEyes ? charExEyes.checked : true,
+          exclude_facial_features: charExFace ? charExFace.checked : true,
+          exclude_species_anatomy: charExSpecies ? charExSpecies.checked : true,
+          exclude_clothing: charExClothing ? charExClothing.checked : true,
+          exclude_accessories: charExAccessories ? charExAccessories.checked : true,
+          exclude_body_characteristics: charExBody ? charExBody.checked : true,
+          keep_underscores: charUnderscoresChk ? charUnderscoresChk.checked : false,
+          overwrite: charOverwriteChk ? charOverwriteChk.checked : false,
+          do_backup: charBackupChk ? charBackupChk.checked : false
+        };
+
+        const res = await fetch("/api/character/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        startBatchPolling();
+      } catch (e) {
+        alert("Failed to start character batch: " + e.message);
+        charStartBtn.disabled = false;
+        if (charCancelBtn) charCancelBtn.style.display = "none";
+      }
+    });
+  }
+
+  if (charCancelBtn) {
+    charCancelBtn.addEventListener("click", async () => {
+      await fetch("/api/batch/cancel", { method: "POST" });
+      charCancelBtn.disabled = true;
+      charCancelBtn.textContent = "Cancelling...";
+    });
+  }
+
+  // -----------------------------------------------------------
+  // General / Reverse Captioner Batch & Preview Operations
+  // -----------------------------------------------------------
+  if (genPreviewBtn) {
+    genPreviewBtn.addEventListener("click", async () => {
+      datasetPath = datasetPathInput.value.trim();
+      if (!datasetPath) {
+        alert("Please specify a dataset folder first.");
+        return;
+      }
+
+      genPreviewBtn.disabled = true;
+      genPreviewBtn.textContent = "Generating 5 Previews...";
+      activePreviewSource = "general";
+
+      try {
+        const payload = {
+          dataset_path: datasetPath,
+          lora_category: genLoraCatSelect ? genLoraCatSelect.value : "style",
+          trigger_word: genTriggerInput ? genTriggerInput.value.trim() : "",
+          target_suppress_description: genSuppressInput ? genSuppressInput.value.trim() : "",
+          target_model: genTargetModelSelect ? genTargetModelSelect.value : "sdxl",
+          sample_count: 5,
+          keep_underscores: genUnderscoresChk ? genUnderscoresChk.checked : false
+        };
+
+        const res = await fetch("/api/reverse/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        renderPreviewModal(data.previews || []);
+      } catch (e) {
+        alert("Reverse preview generation failed: " + e.message);
+      } finally {
+        genPreviewBtn.disabled = false;
+        genPreviewBtn.textContent = "👁️ Preview 5 Images";
+      }
+    });
+  }
+
+  if (genStartBtn) {
+    genStartBtn.addEventListener("click", async () => {
+      datasetPath = datasetPathInput.value.trim();
+      if (!datasetPath) {
+        alert("Please specify a dataset folder.");
+        return;
+      }
+
+      genStartBtn.disabled = true;
+      if (genCancelBtn) genCancelBtn.style.display = "inline-flex";
+      activeBatchMode = "general";
+
+      try {
+        const payload = {
+          dataset_path: datasetPath,
+          lora_category: genLoraCatSelect ? genLoraCatSelect.value : "style",
+          trigger_word: genTriggerInput ? genTriggerInput.value.trim() : "",
+          target_suppress_description: genSuppressInput ? genSuppressInput.value.trim() : "",
+          target_model: genTargetModelSelect ? genTargetModelSelect.value : "sdxl",
+          keep_underscores: genUnderscoresChk ? genUnderscoresChk.checked : false,
+          overwrite: genOverwriteChk ? genOverwriteChk.checked : false,
+          do_backup: genBackupChk ? genBackupChk.checked : false
+        };
+
+        const res = await fetch("/api/reverse/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        startBatchPolling();
+      } catch (e) {
+        alert("Failed to start reverse batch: " + e.message);
+        genStartBtn.disabled = false;
+        if (genCancelBtn) genCancelBtn.style.display = "none";
+      }
+    });
+  }
+
+  if (genCancelBtn) {
+    genCancelBtn.addEventListener("click", async () => {
+      await fetch("/api/batch/cancel", { method: "POST" });
+      genCancelBtn.disabled = true;
+      genCancelBtn.textContent = "Cancelling...";
+    });
+  }
+
+  // -----------------------------------------------------------
+  // Legacy Batch & Preview Fallback Handlers
+  // -----------------------------------------------------------
+  if (previewBtn) {
+    previewBtn.addEventListener("click", async () => {
+      datasetPath = datasetPathInput.value.trim();
+      if (!datasetPath) {
+        alert("Please specify a dataset folder first.");
+        return;
+      }
+
+      previewBtn.disabled = true;
+      previewBtn.textContent = "Generating 5 Previews...";
+      activePreviewSource = "legacy";
+
+      try {
+        const res = await fetch("/api/batch/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dataset_path: datasetPath,
+            preset_name: presetSelect ? presetSelect.value : "Character LoRA",
+            sample_count: 5,
+            caption_mode: captionModeSelect ? captionModeSelect.value : "character",
+            caption_format: captionFormatSelect ? captionFormatSelect.value : "tags",
+            trigger_placement: triggerPlacementSelect ? triggerPlacementSelect.value : "prepend",
+            trigger_word: triggerWordInput ? triggerWordInput.value.trim() : "",
+            keep_underscores: underscoresChk ? underscoresChk.checked : false
+          })
+        });
+        const data = await res.json();
+        renderPreviewModal(data.previews || []);
+      } catch (e) {
+        alert("Preview generation failed: " + e.message);
+      } finally {
+        previewBtn.disabled = false;
+        previewBtn.textContent = "👁️ Preview 5 Images";
+      }
+    });
+  }
+
+  if (startBatchBtn) {
+    startBatchBtn.addEventListener("click", async () => {
+      datasetPath = datasetPathInput.value.trim();
+      if (!datasetPath) {
+        alert("Please specify a dataset folder.");
+        return;
+      }
+
+      startBatchBtn.disabled = true;
+      if (cancelBatchBtn) cancelBatchBtn.style.display = "inline-flex";
+
+      try {
+        const res = await fetch("/api/batch/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dataset_path: datasetPath,
+            preset_name: presetSelect ? presetSelect.value : "Character LoRA",
+            caption_mode: captionModeSelect ? captionModeSelect.value : "character",
+            caption_format: captionFormatSelect ? captionFormatSelect.value : "tags",
+            trigger_placement: triggerPlacementSelect ? triggerPlacementSelect.value : "prepend",
+            trigger_word: triggerWordInput ? triggerWordInput.value.trim() : "",
+            keep_underscores: underscoresChk ? underscoresChk.checked : false,
+            overwrite: overwriteChk ? overwriteChk.checked : false,
+            do_backup: backupChk ? backupChk.checked : false
+          })
+        });
+        const data = await res.json();
+        startBatchPolling();
+      } catch (e) {
+        alert("Failed to start batch: " + e.message);
+        startBatchBtn.disabled = false;
+        if (cancelBatchBtn) cancelBatchBtn.style.display = "none";
+      }
+    });
+  }
+
+  if (cancelBatchBtn) {
+    cancelBatchBtn.addEventListener("click", async () => {
+      await fetch("/api/batch/cancel", { method: "POST" });
+      cancelBatchBtn.disabled = true;
+      cancelBatchBtn.textContent = "Cancelling...";
+    });
+  }
+
+  // -----------------------------------------------------------
+  // Batch Monitoring & Progress Polling
+  // -----------------------------------------------------------
+  function updateBatchUI(prog, recentRecords, isActive) {
+    const valStats = (prog.valid_count !== undefined) ? ` [V:${prog.valid_count} R:${prog.repaired_count} X:${prog.rejected_count}]` : "";
+    const counterText = `${prog.current || 0} / ${prog.total || 0} Processed${valStats}`;
+    const percentText = `${prog.percent || 0.0}%`;
+    const percentWidth = `${prog.percent || 0}%`;
+
+    const monitors = [
+      { bar: charProgressBar, counter: charCounter, percent: charPercent, log: charLogContainer },
+      { bar: genProgressBar, counter: genCounter, percent: genPercent, log: genLogContainer },
+      { bar: batchProgressBar, counter: batchCounter, percent: batchPercent, log: batchLogContainer }
+    ];
+
+    monitors.forEach(({ bar, counter, percent, log }) => {
+      if (bar) bar.style.width = percentWidth;
+      if (counter) counter.textContent = counterText;
+      if (percent) percent.textContent = percentText;
+      if (log && recentRecords && recentRecords.length > 0) {
+        log.innerHTML = "";
+        recentRecords.forEach((rec, idx) => {
+          const line = document.createElement("div");
+          const numStr = String(idx + 1).padStart(3, "0");
+          if (rec.status === "completed") {
+            line.className = "log-item-ok";
+            line.textContent = `${numStr} ✓ ${rec.image} -> "${rec.caption.substring(0, 75)}..."`;
+          } else if (rec.status === "failed") {
+            line.className = "log-item-fail";
+            line.textContent = `${numStr} ✗ ${rec.image} -> Failed`;
+          } else {
+            line.className = "log-item-proc";
+            line.textContent = `${numStr} ⌛ ${rec.image} [Processing]`;
+          }
+          log.appendChild(line);
+        });
+        log.scrollTop = log.scrollHeight;
+      }
+    });
+
+    if (!isActive) {
+      if (charStartBtn) charStartBtn.disabled = false;
+      if (charCancelBtn) {
+        charCancelBtn.style.display = "none";
+        charCancelBtn.disabled = false;
+        charCancelBtn.textContent = "Cancel Run";
+      }
+      if (genStartBtn) genStartBtn.disabled = false;
+      if (genCancelBtn) {
+        genCancelBtn.style.display = "none";
+        genCancelBtn.disabled = false;
+        genCancelBtn.textContent = "Cancel Run";
+      }
+      if (startBatchBtn) startBatchBtn.disabled = false;
+      if (cancelBatchBtn) {
+        cancelBatchBtn.style.display = "none";
+        cancelBatchBtn.disabled = false;
+        cancelBatchBtn.textContent = "Cancel Run";
+      }
+    }
+  }
 
   function startBatchPolling() {
     if (batchPollInterval) clearInterval(batchPollInterval);
@@ -599,39 +1022,11 @@ document.addEventListener("DOMContentLoaded", () => {
         const data = await res.json();
 
         const prog = data.progress || {};
-        const valStats = (prog.valid_count !== undefined) ? ` [V:${prog.valid_count} R:${prog.repaired_count} X:${prog.rejected_count}]` : "";
-        batchCounter.textContent = `${prog.current || 0} / ${prog.total || 0} Processed${valStats}`;
-        batchPercent.textContent = `${prog.percent || 0.0}%`;
-        batchProgressBar.style.width = `${prog.percent || 0}%`;
-
-        // Render live batch logs
-        if (data.recent_records && data.recent_records.length > 0) {
-          batchLogContainer.innerHTML = "";
-          data.recent_records.forEach((rec, idx) => {
-            const line = document.createElement("div");
-            const numStr = String(idx + 1).padStart(3, "0");
-            if (rec.status === "completed") {
-              line.className = "log-item-ok";
-              line.textContent = `${numStr} ✓ ${rec.image} -> "${rec.caption.substring(0, 75)}..."`;
-            } else if (rec.status === "failed") {
-              line.className = "log-item-fail";
-              line.textContent = `${numStr} ✗ ${rec.image} -> Failed`;
-            } else {
-              line.className = "log-item-proc";
-              line.textContent = `${numStr} ⌛ ${rec.image} [Processing]`;
-            }
-            batchLogContainer.appendChild(line);
-          });
-          batchLogContainer.scrollTop = batchLogContainer.scrollHeight;
-        }
+        updateBatchUI(prog, data.recent_records || [], data.active);
 
         if (!data.active) {
           clearInterval(batchPollInterval);
           batchPollInterval = null;
-          startBatchBtn.disabled = false;
-          cancelBatchBtn.style.display = "none";
-          cancelBatchBtn.disabled = false;
-          cancelBatchBtn.textContent = "Cancel Run";
           triggerScan();
         }
       } catch (e) {

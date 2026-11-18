@@ -23,7 +23,7 @@ def build_system_prompt(
     trigger_word: str = "",
     extra_instructions: str = "",
 ) -> str:
-    """Builds an optimized instruction prompt for JoyCaption based on target LoRA and caption mode."""
+    """Builds an optimized, high-fidelity instruction prompt for JoyCaption across all modes and strategies."""
     if caption_mode == CaptionMode.NATURAL:
         prompt = (
             "Write a concise, visually grounded natural language description of this image for LoRA dataset training. "
@@ -32,57 +32,55 @@ def build_system_prompt(
         )
         if trigger_word:
             prompt += f"Refer to the primary subject as '{trigger_word}'. "
+        if extra_instructions:
+            prompt += f"{extra_instructions.strip()} "
         return prompt.strip()
 
-    if caption_mode == CaptionMode.TAG:
-        if lora_strategy == LoRAStrategy.STYLE:
-            return (
-                "Output comma-separated descriptive tags for a STYLE LoRA dataset.\n"
-                "Rules:\n"
-                "- Focus strictly on visual rendering: art medium, linework quality, shading technique, color palette, lighting atmosphere.\n"
-                "- Do NOT tag character identity, specific clothing details, or narrative storyline.\n"
-                "- Return ONLY comma-separated tags."
-            )
-        elif lora_strategy == LoRAStrategy.CONCEPT:
-            return (
-                "Output comma-separated descriptive tags for a CONCEPT LoRA dataset.\n"
-                "Rules:\n"
-                "- Focus strictly on the primary concept, object, or mechanism and its direct interaction/context.\n"
-                "- Do NOT tie the concept to specific character facial features unless necessary.\n"
-                "- Return ONLY comma-separated tags."
-            )
-        else:
-            return (
-                "Output comma-separated Danbooru-style tags describing what is clearly visible in this image.\n"
-                "Rules:\n"
-                "- Include character count, key clothing items, pose, observable action, framing, and environment.\n"
-                "- No duplicates, no speculative details, no sentences.\n"
-                "- Return ONLY comma-separated tags."
-            )
+    # High-Fidelity Danbooru Tag-based Prompts for all types/strategies (TAG, HYBRID, and custom)
+    strategy_val = lora_strategy.value if hasattr(lora_strategy, "value") else str(lora_strategy).lower()
 
-    # DEFAULT: HYBRID TRAINING MODE
-    # Generates rich, visually grounded comma-separated phrases suitable for attribute fusion
-    base = (
-        "Analyze this image and output structured, visually grounded descriptive concepts separated by commas.\n"
-        "Describe only what is visibly supported:\n"
-        "- Subject & Count: (e.g. 1girl, solo)\n"
-        "- Appearance: (e.g. black long hair, red eyes)\n"
-        "- Clothing & Accessories: (e.g. maid uniform, form-fitting dress, thigh-highs, long gloves)\n"
-        "- Pose & Action: (e.g. standing, wiping a window, reaching forward)\n"
-        "- Camera & Framing: (e.g. side view, eye level, cowboy shot)\n"
-        "- Setting & Environment: (e.g. indoors, large window, classroom)\n"
-        "- Lighting: (e.g. natural daylight, soft shadows)\n"
-        "Rules:\n"
-        "- Output comma-separated phrases only.\n"
-        "- Never hallucinate hidden items or unconfirmed character identities.\n"
-        "- No conversational filler or preamble."
-    )
-    if trigger_word:
-        base += f"\n- Name the main subject '{trigger_word}'."
-    if extra_instructions:
-        base += f"\n- {extra_instructions}"
+    if strategy_val == "style":
+        prompt = (
+            "You are writing high-fidelity training captions for a STYLE LoRA intended for SDXL / Illustrious Danbooru ecosystems.\n"
+            "Return detailed, comma-separated booru-style tags only; use lowercase tags and underscores for multiword tags.\n"
+            "Describe the image's visual rendering language: art medium, linework quality and weight, edge treatment, cel or soft shading, painterly brushwork, surface texture, color palette and saturation, value range, detail density, highlights, and rendering of skin, hair, fabric, metal, or materials.\n"
+            "Do NOT tag character identity, specific hair/eye colors, clothing items, pose, named objects, or story content.\n"
+            "No natural-language sentences, no conversational filler, no duplicate tags or synonym piles, no quality boosters or metadata.\n"
+            "Return ONLY comma-separated style tags."
+        )
+    elif strategy_val == "concept":
+        prompt = (
+            "You are writing high-fidelity training captions for a CONCEPT LoRA intended for SDXL / Illustrious Danbooru ecosystems.\n"
+            "Return detailed, comma-separated booru-style tags only; use lowercase tags and underscores for multiword tags.\n"
+            "Describe what is visibly present around and surrounding the concept with useful specificity, typically around 15-30 meaningful tags when supported by the image.\n"
+            "Focus on describing everything SURROUNDING the concept: subject demographics (e.g. 1girl, 1boy, solo), hair color and hairstyle, clothing and outfit components, gaze direction, facial expression, posture and pose, accessories, jewelry, background, setting, environment, framing, and lighting.\n"
+            "CRITICAL: Do NOT tag the core conceptual subject, concept identity, or its defining anatomical markers or physical traits (for example, do not tag fantasy creature types, hybrid anatomy, monster limbs, tails, wings, horns, or signature concept features). The LoRA trigger word represents the entire concept, so omitting the core concept tags ensures the trigger word retains full representational weight during diffusion training.\n"
+            "No natural-language sentences, no conversational filler, no duplicate tags or synonym piles, no quality boosters or metadata.\n"
+            "Return ONLY comma-separated tags."
+        )
+    elif strategy_val == "character":
+        prompt = (
+            "You are writing high-fidelity training captions for a CHARACTER LoRA intended for SDXL / Illustrious Danbooru ecosystems.\n"
+            "Return detailed, comma-separated booru-style tags only; use lowercase tags and underscores for multiword tags.\n"
+            "Describe visible variable features with useful specificity: clothing pieces, colors, patterns, accessories, facial expression, gaze, action, pose, limb placement, props, framing, and environment.\n"
+            "Do NOT include stable identity features (usual hair/eye color, body type) that belong to the character's trigger word. Do NOT include the trigger word itself.\n"
+            "No natural-language sentences, no conversational filler, no duplicate tags or synonym piles, no quality boosters or metadata.\n"
+            "Return ONLY comma-separated tags."
+        )
+    else:  # GENERAL, CUSTOM, and ALL OTHER SELECTIONS
+        prompt = (
+            "You are writing high-fidelity training captions for SDXL / Illustrious Danbooru ecosystems.\n"
+            "Return detailed, comma-separated booru-style tags only; use lowercase tags and underscores for multiword tags.\n"
+            "Provide a balanced, comprehensive description of visible subject count, anatomy, outfit, accessories, expression, pose, interacting objects, background, composition, camera angle, and lighting.\n"
+            "Prioritize informative, visually observable tags. Avoid vague generic labels or padding.\n"
+            "No natural-language sentences, no conversational filler, no duplicate tags or synonym piles, no quality boosters or metadata.\n"
+            "Return ONLY comma-separated tags."
+        )
 
-    return base
+    if extra_instructions and str(extra_instructions).strip():
+        prompt += f"\nAdditional focus: {str(extra_instructions).strip()}"
+
+    return prompt
 
 
 def build_stage1_extraction_prompt(mode_instructions: str = "") -> str:
@@ -94,7 +92,7 @@ def build_stage1_extraction_prompt(mode_instructions: str = "") -> str:
     """
     prompt = (
         "Analyze this image and extract all factual, visible visual elements as a strict JSON object.\n"
-        "Return ONLY a valid JSON object with the following category keys mapping to lists of concise strings:\n"
+        "Return ONLY a valid JSON object with the following category keys mapping to lists of concise Danbooru-style tags (lowercase, snake_case where appropriate):\n"
         "{\n"
         '  "identity": ["subject counts, gender/demographics, e.g. 1girl, solo"],\n'
         '  "appearance": ["hair color/style, eye color, facial features, body traits"],\n'

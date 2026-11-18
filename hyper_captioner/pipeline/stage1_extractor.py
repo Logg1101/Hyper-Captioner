@@ -668,7 +668,7 @@ class Stage1Extractor:
 
         # Clothing & Garments
         if any(
-            w in t
+            re.search(rf"\b{re.escape(w)}\b", t)
             for w in [
                 "dress", "skirt", "uniform", "shirt", "blouse", "gloves", "stockings", "thigh-highs", "thighhighs",
                 "knee-highs", "kneehighs", "socks", "shoes", "boots", "headdress", "hat", "jacket", "coat",
@@ -700,7 +700,8 @@ class Stage1Extractor:
             w in t
             for w in [
                 "sunlight", "daylight", "moonlight", "shadows", "shadow", "backlighting", "rim light",
-                "neon", "warm lighting", "cool lighting", "lighting", "illumination", "light rays", "god rays", "glow"
+                "neon", "warm lighting", "cool lighting", "lighting", "illumination", "light rays", "god rays", "glow",
+                "rembrandt lighting"
             ]
         ):
             return SemanticCategory.LIGHTING
@@ -731,8 +732,24 @@ class Stage1Extractor:
             w in t
             for w in [
                 "anime", "manga", "illustration", "photorealistic", "semi-realistic", "monochrome", "comic",
-                "greyscale", "sketch", "pixel art", "lineart", "ukiyo-e", "traditional"
+                "greyscale", "grayscale", "sketch", "pixel art", "lineart", "line art", "linework", "ukiyo-e", "ukiyo_e",
+                "traditional media", "traditional", "watercolor", "watercolour", "oil painting", "digital painting",
+                "acrylic", "pastel", "ink wash", "ink", "pencil sketch", "cross hatching", "cross-hatching", "hatching",
+                "screentone", "halftone", "stippling", "impasto", "chiaroscuro", "brushwork", "palette knife",
+                "pop art", "art nouveau", "art deco", "cyberpunk", "steampunk", "synthwave", "vaporwave",
+                "retro", "retro artstyle", "vintage", "classic", "chibi", "western", "cartoon", "graphic novel",
+                "lineless", "flat color", "flat colors", "textured", "painterly", "calligraphy", "sumi-e",
+                "woodblock print", "crayon", "gouache", "airbrush", "vector art", "3d", "low poly", "claymation",
+                "stop motion", "film noir", "surrealism", "surrealist", "impressionism", "impressionist",
+                "expressionism", "cubism", "realism", "hyperrealism", "hyperrealistic", "pointillism",
+                "minimalism", "minimalist", "abstract", "matte painting", "concept art", "photo", "photograph",
+                "speedpaint", "key visual", "visual novel", "cover art", "line-art", "line work",
+                "baroque", "renaissance", "rococo", "fauvism", "tenebrism", "sfumato", "neoclassicism", "romanticism",
+                "constructivism", "bauhaus"
             ]
+        ) or any(
+            t.endswith(suffix)
+            for suffix in [" (medium)", " artstyle", " style", " wash", " painting", " sketch"]
         ):
             return SemanticCategory.STYLE
 
@@ -741,8 +758,26 @@ class Stage1Extractor:
             return SemanticCategory.MATERIAL
 
         # Rendering
-        if any(w in t for w in ["cel shading", "soft shading", "ambient occlusion", "shading"]):
+        if any(
+            w in t
+            for w in [
+                "cel shading", "soft shading", "hard shading", "flat shading", "gradient shading",
+                "ambient occlusion", "shading", "subsurface scattering", "specular highlights",
+                "specular reflection", "volumetric rendering", "raytracing", "ray tracing", "global illumination",
+                "octane render", "cycles render", "unreal engine", "blender render"
+            ]
+        ):
             return SemanticCategory.RENDERING
+
+        # Texture
+        if any(
+            w in t
+            for w in [
+                "canvas grain", "paper grain", "film grain", "grainy", "surface texture",
+                "rough texture", "smooth texture", "texture fidelity", "halftone pattern", "screentone pattern"
+            ]
+        ):
+            return SemanticCategory.TEXTURE
 
         # Color
         if any(w in t for w in ["monochrome", "greyscale", "sepia", "colorful", "palette"]):

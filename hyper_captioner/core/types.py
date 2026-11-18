@@ -48,11 +48,125 @@ class CaptionFormat(str, Enum):
     NATURAL = "natural"
 
 
+class TargetModel(str, Enum):
+    SDXL = "sdxl"
+    ANIMA = "anima"
+
+
 class TriggerPlacement(str, Enum):
     PREPEND = "prepend"
     APPEND = "append"
     WRAP = "wrap"
     OMIT = "omit"
+
+
+# ============================================================================
+# Character & Reverse Tool Configurations
+# ============================================================================
+
+
+@dataclass
+class CharacterExclusions:
+    """Configurable exclusion categories for dedicated Character LoRA training.
+    All 7 categories are enabled (True) by default. Users can selectively
+    disable them (e.g. exclude_clothing=False for multi-outfit datasets).
+    """
+    exclude_hair: bool = True
+    exclude_eyes: bool = True
+    exclude_facial_features: bool = True
+    exclude_species_anatomy: bool = True
+    exclude_clothing: bool = True
+    exclude_accessories: bool = True
+    exclude_body_characteristics: bool = True
+
+    def to_dict(self) -> Dict[str, bool]:
+        return {
+            "exclude_hair": self.exclude_hair,
+            "exclude_eyes": self.exclude_eyes,
+            "exclude_facial_features": self.exclude_facial_features,
+            "exclude_species_anatomy": self.exclude_species_anatomy,
+            "exclude_clothing": self.exclude_clothing,
+            "exclude_accessories": self.exclude_accessories,
+            "exclude_body_characteristics": self.exclude_body_characteristics,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "CharacterExclusions":
+        if not data:
+            return cls()
+        return cls(
+            exclude_hair=bool(data.get("exclude_hair", True)),
+            exclude_eyes=bool(data.get("exclude_eyes", True)),
+            exclude_facial_features=bool(data.get("exclude_facial_features", True)),
+            exclude_species_anatomy=bool(data.get("exclude_species_anatomy", True)),
+            exclude_clothing=bool(data.get("exclude_clothing", True)),
+            exclude_accessories=bool(data.get("exclude_accessories", True)),
+            exclude_body_characteristics=bool(data.get("exclude_body_characteristics", True)),
+        )
+
+
+@dataclass
+class ReverseCaptionConfig:
+    """Configuration for Universal Reverse Captioning (Style, Concept, Object)."""
+    lora_category: str = "style"  # "style", "concept", "object"
+    target_suppress_description: str = ""
+    describe_environment: bool = True
+    describe_composition: bool = True
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "lora_category": self.lora_category,
+            "target_suppress_description": self.target_suppress_description,
+            "describe_environment": self.describe_environment,
+            "describe_composition": self.describe_composition,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "ReverseCaptionConfig":
+        if not data:
+            return cls()
+        return cls(
+            lora_category=str(data.get("lora_category", "style")),
+            target_suppress_description=str(data.get("target_suppress_description", "")),
+            describe_environment=bool(data.get("describe_environment", True)),
+            describe_composition=bool(data.get("describe_composition", True)),
+        )
+
+
+@dataclass
+class CharacterToolConfig:
+    """Configuration for the Dedicated Character Captioning Tool."""
+    trigger_word: str = ""
+    target_model: TargetModel = TargetModel.SDXL
+    exclusions: CharacterExclusions = field(default_factory=CharacterExclusions)
+    keep_underscores: bool = False
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "trigger_word": self.trigger_word,
+            "target_model": self.target_model.value if isinstance(self.target_model, TargetModel) else str(self.target_model),
+            "exclusions": self.exclusions.to_dict(),
+            "keep_underscores": self.keep_underscores,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "CharacterToolConfig":
+        if not data:
+            return cls()
+        raw_model = data.get("target_model", TargetModel.SDXL)
+        target_model = TargetModel(raw_model) if isinstance(raw_model, str) else raw_model
+        exclusions_data = data.get("exclusions", {})
+        exclusions = (
+            CharacterExclusions.from_dict(exclusions_data)
+            if isinstance(exclusions_data, dict)
+            else exclusions_data
+        )
+        return cls(
+            trigger_word=str(data.get("trigger_word", "")),
+            target_model=target_model,
+            exclusions=exclusions or CharacterExclusions(),
+            keep_underscores=bool(data.get("keep_underscores", False)),
+        )
 
 
 # ============================================================================

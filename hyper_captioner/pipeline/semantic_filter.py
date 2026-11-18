@@ -77,24 +77,38 @@ class SemanticFilter:
     )
 
     # Patterns indicating Style, Rendering, Lighting Physics, Material Response, or Texture Fidelity
+    # Patterns indicating Style, Rendering, Lighting Physics, Material Response, or Texture Fidelity
     STYLE_RENDERING_PATTERNS: ClassVar[list[str]] = [
         # Shading & Line Art Techniques
         r"\b(cel|cell)\s+shading\b",
         r"\b(soft|flat|hard|smooth|gradient)\s+shading\b",
+        r"\bshading\b",
         r"\bclean\s+line\s*art\b",
         r"\bline\s*art\b",
         r"\bline\s*work\b",
+        r"\blineless\b",
         r"\b(clean|thick|thin|sketchy|delicate|crisp|bold)\s+lines?\b",
-        r"\b(cross\s*hatching|hatching|stippling|screentone|halftone)\b",
+        r"\b(cross\s*hatching|cross-hatching|hatching|stippling|screentone|halftone)\b",
         r"\b(chiaroscuro|impasto|brushwork|brush\s*strokes?|palette\s*knife)\b",
-        r"\bwatercolor(\s+wash)?\b",
-        r"\bwatercolour(\s+wash)?\b",
+        r"\bwatercolor(\s+(wash|medium))?\b",
+        r"\bwatercolour(\s+(wash|medium))?\b",
         r"\b(ink|color)\s+wash\b",
-        r"\b(oil|acrylic|gouache|digital)\s+(painting|illustration)\b",
-        r"\b(vector\s*art|pixel\s*art|pencil\s*sketch|charcoal\s*sketch)\b",
-        r"\b(flat\s*colors?|monochrome|grayscale|sepia)\b",
-        r"\b(anime|manga|comic\s*book|graphic\s*novel|pop\s*art|minimalist|surrealist)\s+style\b",
-        r"\b(photorealistic|stylized|impressionist)\b",
+        r"\b(oil|acrylic|gouache|digital)\s+(painting|illustration|medium)\b",
+        r"\b(vector\s*art|pixel\s*art|pencil\s*sketch|charcoal\s*sketch|drawing)\b",
+        r"\b(flat\s*colors?|monochrome|grayscale|greyscale|sepia)\b",
+        r"\b(anime|manga|comic\s*book|graphic\s*novel|pop\s*art|minimalist|surrealist|retro|vintage|chibi|western\s*comic)\s+(style|artstyle|aesthetic)\b",
+        r"\b(retro|vintage)\s+artstyle\b",
+        r"\btraditional\s+media\b",
+        r"\b(photo|photograph|photorealistic|stylized|impressionist|expressionist|cubist)\b",
+        r"\b\w+\s+\(medium\)\b",
+        r"\b(ukiyo-e|woodblock\s*print|sumi-e|calligraphy)\b",
+        r"\b(concept\s*art|matte\s*painting|speedpaint|key\s*visual)\b",
+        r"\b(lineart|line-art|sketch|drawing|illustration)\b",
+        r"\b(cyberpunk|steampunk|synthwave|vaporwave|gothic|film\s*noir)\b",
+        r"\b(art\s*nouveau|art\s*deco|pop\s*art|cubism|surrealism|impressionism|expressionism|realism)\b",
+        r"\b(baroque|renaissance|rococo|fauvism|neoclassicism|romanticism|constructivism|bauhaus|tenebrism|sfumato)\b",
+        r"\b(rembrandt\s+lighting|rembrandt\s+style|chiaroscuro\s+lighting)\b",
+        r"\b(flat\s*color|flat\s*colors|colorful|vibrant\s*colors|muted\s*colors|high\s*contrast|pastel\s*colors?)\b",
         # Surface & Material Reflectance Response
         r"\b(diffused\s+)?specular(\s+(highlights?|reflections?|response))?\b",
         r"\b(specular|subtle|blown-out|surface|edge|rim)\s+highlights?\b",
@@ -109,7 +123,8 @@ class SemanticFilter:
         r"\b(fine|intricate|detailed|resolved)\s+strands?\b",
         r"\bskin\s+rendering\b",
         r"\btexture\s+(fidelity|quality|resolution)\b",
-        r"\b(film|paper)\s+grain\b",
+        r"\b(film|paper|canvas)\s+grain\b",
+        r"\b(rough|smooth|canvas|paper)\s+texture\b",
         # Lighting Physics & Optical Properties
         r"\b(rim|volumetric|dappled|diffuse|ambient|split|bounce)\s+light(ing)?\b",
         r"\b(light\s+shafts|god\s+rays|crepuscular\s+rays|backlighting|backlit)\b",
@@ -137,12 +152,26 @@ class SemanticFilter:
         r"\b(holding|carrying|wielding|wearing|sitting|standing|kneeling|lying|crouching|leaning|walking|running|jumping|dancing|looking\s+at|looking\s+away|smiling|laughing|crying|blushing|winking)\b",
     ]
 
+    # Pure content patterns strictly representing subject details without stylistic modification
+    PURE_CONTENT_PATTERNS: ClassVar[list[str]] = [
+        r"^\b(\d+girls?|\d+boys?|solo|multiple\s+girls|multiple\s+boys|woman|man|female|male|girl|boy|child|baby|person|human|character)\b$",
+        r"^\b(pink|blue|blonde|blond|brown|black|white|silver|red|green|purple|orange|yellow|golden|grey|gray|aqua|cyan|navy)\s+(hair|eyes?)\b$",
+        r"^\b(hair|eyes?|face|lips?|mouth|nose|ears?|elf\s+ears?|pointed\s+ears?|cheeks?|neck|chest|breasts?|cleavage|navel|belly|abs|waist|hips?|thighs?|legs?|feet|foot|arms?|hands?|fingers?|claws?|wings?|horns?|tails?|halos?|fur|scales?|freckles?|scars?|tattoos?)\b$",
+        r"^\b(ponytail|twintails|twin\s+tails|braid|bun|bangs|bob\s+cut|ahoge)\b$",
+        r"^\b(dress|maid\s+dress|sundress|gown|skirt|pleated\s+skirt|miniskirt|jacket|leather\s+jacket|denim\s+jacket|coat|trench\s+coat|blazer|hoodie|sweater|cardigan|shirt|t-shirt|blouse|corset|vest|pants|trousers|jeans|shorts|leggings|tights|stockings|thighhighs|socks|boots|shoes|sneakers|sandals|heels|gloves|mittens|hat|cap|beret|beanie|helmet|mask|scarf|cape|cloak|robe|kimono|yukata|swimsuit|bikini|uniform|school\s+uniform|sailor\s+suit|suit|tuxedo|armor|belt|buckle|collar|choker|necklace|earrings|bracelet|ring|ribbon|bow|hair\s+ribbon|tie|necktie|bowtie|sash|apron|veil)\b$",
+        r"^\b(sword|katana|blade|shield|gun|pistol|rifle|staff|wand|bow\s+and\s+arrow|knife|dagger|weapon|book|grimoire|tome|scroll|cup|mug|bottle|food|flower|bouquet|rose|guitar|instrument|phone|camera|umbrella|parasol|bag|backpack|purse|chair|bed|table|desk|car|vehicle|motorcycle|bike|boat)\b$",
+        r"^\b(holding|carrying|wielding|wearing|sitting|standing|kneeling|lying|crouching|leaning|walking|running|jumping|dancing|looking\s+at\s+viewer|looking\s+away|smiling|laughing|crying|blushing|winking)(\s+.*)?\b$",
+    ]
+
     def __init__(self):
         self._style_rendering_regexes = [
             re.compile(p, re.IGNORECASE) for p in self.STYLE_RENDERING_PATTERNS
         ]
         self._content_regexes = [
             re.compile(p, re.IGNORECASE) for p in self.CONTENT_PATTERNS
+        ]
+        self._pure_content_regexes = [
+            re.compile(p, re.IGNORECASE) for p in self.PURE_CONTENT_PATTERNS
         ]
 
     def is_subjective_hype(self, text: str) -> bool:
@@ -159,6 +188,13 @@ class SemanticFilter:
         lighting physics, or texture fidelity based on meaning.
         """
         return any(regex.search(text) for regex in self._style_rendering_regexes)
+
+    def is_pure_content(self, text: str) -> bool:
+        """Check if text is purely a character detail, clothing item, prop, or action."""
+        if self.is_style_or_rendering(text):
+            return False
+        clean = text.strip()
+        return any(regex.search(clean) for regex in self._pure_content_regexes)
 
     def is_content(self, text: str) -> bool:
         """
@@ -246,13 +282,83 @@ class SemanticFilter:
                     continue
 
             # 5. Meaning-Based Discrimination & Mode-Specific Gating
-            if mode_name == "style":
-                # Style mode: strictly exclude content domain facts, preserve rendering
+            is_reverse_mode = getattr(mode, "is_reverse", False) or "reverse" in mode_name
+
+            if is_reverse_mode and ("style" in mode_name):
+                # Reverse Style mode: strictly exclude style, medium, rendering, linework, brushwork, palette
+                if self.is_style_or_rendering(fact.text) or (
+                    fact.primary_category in {
+                        SemanticCategory.STYLE,
+                        SemanticCategory.RENDERING,
+                        SemanticCategory.MATERIAL,
+                        SemanticCategory.TEXTURE,
+                        SemanticCategory.COLOR,
+                    }
+                ):
+                    rejected.append((fact, "style_trait_in_reverse"))
+                    continue
+
+                if mode.is_category_allowed(fact.primary_category):
+                    accepted.append(fact)
+                else:
+                    rejected.append((fact, "excluded_category"))
+
+            elif is_reverse_mode and ("concept" in mode_name):
+                # Reverse Concept mode: suppress target concept traits
+                if hasattr(mode, "is_target_concept_fact") and mode.is_target_concept_fact(fact.text):
+                    rejected.append((fact, "target_concept_suppressed"))
+                    continue
+                if fact.primary_category == SemanticCategory.CONCEPT:
+                    rejected.append((fact, "target_concept_suppressed"))
+                    continue
+                if mode.is_category_allowed(fact.primary_category):
+                    accepted.append(fact)
+                else:
+                    rejected.append((fact, "excluded_category"))
+
+            elif is_reverse_mode and ("object" in mode_name):
+                # Reverse Object mode: suppress target object defining traits
+                if hasattr(mode, "is_target_object_fact") and mode.is_target_object_fact(fact.text):
+                    rejected.append((fact, "target_object_suppressed"))
+                    continue
+                if mode.is_category_allowed(fact.primary_category):
+                    accepted.append(fact)
+                else:
+                    rejected.append((fact, "excluded_category"))
+
+            elif mode_name == "dedicated_character" or hasattr(mode, "is_fact_excluded_by_character_rules"):
+                # Dedicated Character mode: suppress esoteric 3D/rendering jargon & character exclusions
+                if self.is_rendering_jargon(fact.text):
+                    rejected.append((fact, "rendering_jargon"))
+                    continue
+                if hasattr(mode, "is_fact_excluded_by_character_rules") and mode.is_fact_excluded_by_character_rules(fact.text, fact.primary_category):
+                    rejected.append((fact, "character_exclusion"))
+                    continue
+                if mode.is_category_allowed(fact.primary_category):
+                    accepted.append(fact)
+                else:
+                    rejected.append((fact, "excluded_category"))
+
+            elif mode_name == "style":
+                # Legacy Style mode: strictly exclude content domain facts, preserve all style tags
                 if self.is_style_or_rendering(fact.text):
                     accepted.append(fact)
                     continue
 
+                if self.is_pure_content(fact.text):
+                    rejected.append((fact, "content_leak_in_style"))
+                    continue
+
                 if self.is_content(fact.text):
+                    # If it's explicitly in an allowed style category and not pure content, keep it unpruned
+                    if mode.is_category_allowed(fact.primary_category) and fact.primary_category not in {
+                        SemanticCategory.IDENTITY,
+                        SemanticCategory.APPEARANCE,
+                        SemanticCategory.CLOTHING,
+                        SemanticCategory.OBJECTS,
+                    }:
+                        accepted.append(fact)
+                        continue
                     rejected.append((fact, "content_leak_in_style"))
                     continue
 

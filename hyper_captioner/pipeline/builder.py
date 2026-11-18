@@ -21,6 +21,7 @@ from hyper_captioner.core.types import (
     SemanticCategory,
     TagCategory,
     TagItem,
+    TargetModel,
     TriggerConfig,
     TriggerPlacement,
 )
@@ -98,6 +99,7 @@ class CaptionBuilder:
         # Keyword aliases
         mode: Optional[BaseCaptionMode] = None,
         fused_tags: Optional[List[TagItem]] = None,
+        target_model: Optional[Union[TargetModel, str]] = None,
     ) -> Union[Tuple[str, List[CaptionToken]], CaptionResult]:
         """
         Constructs the final caption and packages either:
@@ -144,6 +146,7 @@ class CaptionBuilder:
             keep_underscores=keep_underscores,
             raw_joycaption=raw_joycaption,
             execution_time=execution_time,
+            target_model=target_model,
         )
 
     def _build_general(
@@ -155,6 +158,7 @@ class CaptionBuilder:
         keep_underscores: bool,
         raw_joycaption: str,
         execution_time: float,
+        target_model: Optional[Union[TargetModel, str]] = None,
     ) -> Tuple[str, List[CaptionToken]]:
         """Assembles CaptionToken objects, sorts them, and formats final caption."""
         accepted_facts = filter_result.accepted if filter_result else []
@@ -172,7 +176,7 @@ class CaptionBuilder:
         # 2. Token Construction & Lineage
         tokens: List[CaptionToken] = []
         for fact in unique_facts:
-            text = fact.text.strip()
+            text = re.sub(r"^_+|_+$", "", fact.text.strip())
             if keep_underscores:
                 text = text.replace(" ", "_")
             else:
@@ -227,11 +231,13 @@ class CaptionBuilder:
                         and t.text.strip() != raw_trigger
                     ]
                 else:
+                    trig_no_sep = re.sub(r"[\s_]+", "", raw_trigger.lower())
                     tokens = [
                         t
                         for t in tokens
                         if t.text.strip().lower() != trigger_text.lower()
                         and t.text.strip().lower() != raw_trigger.lower()
+                        and re.sub(r"[\s_]+", "", t.text.strip().lower()) != trig_no_sep
                     ]
 
                 def _make_trigger_token() -> CaptionToken:
@@ -253,7 +259,15 @@ class CaptionBuilder:
                     tokens = [_make_trigger_token()] + tokens + [_make_trigger_token()]
 
         # 5. Output Formatters
-        if format_type == CaptionFormat.STRUCTURED:
+        if target_model is not None:
+            caption_text = self.format_model_caption(
+                tokens=tokens,
+                trigger_cfg=trigger_cfg,
+                target_model=target_model,
+                keep_underscores=keep_underscores,
+                raw_joycaption=raw_joycaption,
+            )
+        elif format_type == CaptionFormat.STRUCTURED:
             caption_text = self._format_structured(tokens)
         elif format_type == CaptionFormat.NATURAL:
             caption_text = self._format_natural(tokens, raw_joycaption, trigger_cfg)
@@ -262,6 +276,115 @@ class CaptionBuilder:
             caption_text = self._format_tags(tokens)
 
         return caption_text, tokens
+
+    def format_model_caption(
+        self,
+        tokens: List[CaptionToken],
+        trigger_cfg: Optional[TriggerConfig] = None,
+        target_model: Union[TargetModel, str] = TargetModel.SDXL,
+        keep_underscores: bool = False,
+        raw_joycaption: str = "",
+    ) -> str:
+        """
+        Synthesize final training caption for specific target diffusion architectures:
+        - SDXL: Clean comma-separated Danbooru-style tags with protected trigger at position 0.
+        - Anima: Hybrid tags prefix + declarative prose sentence for spatial relationships and composition.
+        """
+        if isinstance(target_model, str):
+            try:
+                target_model = TargetModel(target_model.lower())
+            except ValueError:
+                target_model = TargetModel.SDXL
+
+        # 1. Extract and sanitize trigger word
+        raw_trigger = trigger_cfg.word.strip() if (trigger_cfg and trigger_cfg.word) else ""
+        trigger_token_text = (
+            raw_trigger.replace(" ", "_") if keep_underscores else raw_trigger.replace("_", " ")
+        ) if raw_trigger else ""
+
+        # 2. Filter out duplicate tokens matching the trigger word
+        clean_tokens: List[CaptionToken] = []
+        for t in tokens:
+            t_text = t.text.strip()
+            if not t_text:
+                continue
+            if raw_trigger:
+                if trigger_cfg and trigger_cfg.case_sensitive:
+                    if t_text == raw_trigger or t_text == trigger_token_text:
+                        continue
+                else:
+                    trig_no_sep = re.sub(r"[\s_]+", "", raw_trigger.lower())
+                    t_no_sep = re.sub(r"[\s_]+", "", t_text.lower())
+                    trig_lower = raw_trigger.lower()
+                    t_lower = t_text.lower()
+                    is_stem_match = (
+                        len(t_lower) >= 3
+                        and (trig_lower.startswith(t_lower) or t_lower.startswith(trig_lower))
+                    )
+                    if (
+                        t_lower == trig_lower
+                        or t_lower == trigger_token_text.lower()
+                        or t_no_sep == trig_no_sep
+                        or is_stem_match
+                    ):
+                        continue
+            clean_tokens.append(t)
+
+        # 3. SDXL Formatting: Comma-separated Danbooru-style tags
+        if target_model == TargetModel.SDXL:
+            tag_strings: List[str] = []
+            if raw_trigger:
+                tag_strings.append(raw_trigger)
+            for t in clean_tokens:
+                txt = t.text.strip()
+                if keep_underscores:
+                    txt = txt.replace(" ", "_")
+                else:
+                    txt = txt.replace("_", " ")
+                if txt and txt not in tag_strings:
+                    tag_strings.append(txt)
+            return ", ".join(tag_strings)
+
+        # 4. Anima Formatting: Hybrid Tag Prefix + Declarative Interaction Prose
+        tag_prefix_categories = {
+            SemanticCategory.IDENTITY,
+            SemanticCategory.APPEARANCE,
+            SemanticCategory.CLOTHING,
+            SemanticCategory.COMPOSITION,
+            SemanticCategory.CAMERA,
+        }
+
+        tag_prefix_parts: List[str] = []
+        if raw_trigger:
+            tag_prefix_parts.append(raw_trigger)
+
+        prose_parts: List[str] = []
+
+        for t in clean_tokens:
+            txt = t.text.strip()
+            if not txt:
+                continue
+            formatted_txt = txt.replace(" ", "_") if keep_underscores else txt.replace("_", " ")
+            if t.primary_category in tag_prefix_categories:
+                if formatted_txt not in tag_prefix_parts:
+                    tag_prefix_parts.append(formatted_txt)
+            else:
+                if formatted_txt not in prose_parts:
+                    prose_parts.append(formatted_txt)
+
+        prefix_str = ", ".join(tag_prefix_parts)
+
+        if not prose_parts:
+            return f"{prefix_str}." if prefix_str else ""
+
+        prose_clause = ", ".join(prose_parts)
+        prose_sentence = prose_clause[:1].upper() + prose_clause[1:]
+        if not prose_sentence.endswith("."):
+            prose_sentence += "."
+
+        if prefix_str:
+            return f"{prefix_str}. {prose_sentence}"
+        return prose_sentence
 
     def _format_tags(self, tokens: List[CaptionToken]) -> str:
         """Comma-separated tag list."""
