@@ -423,3 +423,30 @@ def test_package_exports():
     assert hasattr(cm, "get_caption_mode")
     assert hasattr(cm, "list_caption_modes")
     assert hasattr(cm, "register_caption_mode")
+
+
+def test_base_caption_mode_empty_include_categories_allows_unexcluded():
+    from hyper_captioner.caption_modes.base import BaseCaptionMode
+
+    class ExcludeOnlyMode(BaseCaptionMode):
+        def __init__(self):
+            super().__init__(
+                name="exclude_only",
+                description="Allows all except quality",
+                exclude_categories={SemanticCategory.QUALITY},
+            )
+
+        def build_extraction_instructions(self) -> str:
+            return ""
+
+        def filter_facts(self, facts, trigger_cfg):
+            return self._default_filter_facts(facts, trigger_cfg)
+
+        def format_tokens(self, tokens, format_type):
+            return self._default_format_tokens(tokens, format_type)
+
+    mode = ExcludeOnlyMode()
+    assert mode.is_category_allowed(SemanticCategory.POSE) is True
+    assert mode.is_category_allowed(SemanticCategory.STYLE) is True
+    assert mode.is_category_allowed(SemanticCategory.QUALITY) is False
+

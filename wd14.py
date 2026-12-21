@@ -52,7 +52,8 @@ class WD14Tagger:
 
     def predict(self, image: Image.Image, threshold: float = 0.35) -> list[str]:
         input_tensor = self.preprocess_image(image)
-        raw_output = self.session.run(None, {'input': input_tensor})[0][0]
+        input_name = self.session.get_inputs()[0].name
+        raw_output = self.session.run(None, {input_name: input_tensor})[0][0]
 
         predicted_tags = []
         for idx, tag in zip(self.general_indices, self.general_tags):

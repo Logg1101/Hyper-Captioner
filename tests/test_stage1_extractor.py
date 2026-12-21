@@ -461,3 +461,11 @@ def test_resolve_category_header_word_boundary(extractor):
     assert extractor._resolve_category_header("overview") is None
     assert extractor._resolve_category_header("view") == SemanticCategory.CAMERA
     assert extractor._resolve_category_header("camera view") == SemanticCategory.CAMERA
+
+
+def test_extract_empty_or_null_input_parse_method(extractor):
+    for raw in ["", "   ", "none", "N/A", "null", "unknown"]:
+        facts = extractor.extract(raw)
+        assert facts.parse_method == "empty"
+        assert len(facts.all_facts()) == 0
+

@@ -41,14 +41,7 @@ def scan_dataset(dataset_path):
             missing_captions.append(image)
 
     for txt_file in dataset_path.rglob("*.txt"):
-        matching_image_found = False
-
-        for ext in SUPPORTED_EXTENSIONS:
-            if txt_file.with_suffix(ext).exists():
-                matching_image_found = True
-                break
-
-        if not matching_image_found:
+        if str(txt_file.with_suffix("")) not in image_stems:
             orphan_captions.append(txt_file)
 
     return {

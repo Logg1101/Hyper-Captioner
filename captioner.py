@@ -194,11 +194,12 @@ def is_composition_or_environment_tag(tag: str) -> bool:
     )
     tw = re.sub(r"[\s_\-()]+", " ", t).strip()
     if any(t.endswith(sfx) for sfx in comp_env_suffixes):
-        if not CHAR_ANATOMY_PATTERN.search(tw) and not CHAR_DEMOGRAPHICS_PATTERN.search(tw):
+        if (
+            not CHAR_ANATOMY_PATTERN.search(tw)
+            and not CHAR_DEMOGRAPHICS_PATTERN.search(tw)
+            and not CHAR_CLOTHING_PATTERN.search(tw)
+        ):
             return True
-
-    if CHAR_ANATOMY_PATTERN.search(tw) or CHAR_DEMOGRAPHICS_PATTERN.search(tw) or CHAR_CLOTHING_PATTERN.search(tw):
-        return False
 
     return False
 
@@ -718,7 +719,7 @@ def get_joycaption_prompt(subject_type, text_style, trigger_word, extra_features
         prompt += f"\nAdditional focus: {str(extra_features).strip()}."
     return prompt
 
-def generate_with_joycaption(processor, model, images, subject_type, text_style, trigger_word, extra_features, keep_underscores=True, filter_poisons=True, max_tokens=None, quality_boosters=True, concept_blacklist=None):
+def generate_with_joycaption(processor, model, images, subject_type, text_style, trigger_word, extra_features, keep_underscores=True, filter_poisons=True, max_tokens=None, quality_boosters=True, concept_blacklist=None, allow_synonyms=True):
     is_single = not isinstance(images, (list, tuple))
     image_list = [images] if is_single else images
 
@@ -781,7 +782,7 @@ def generate_with_joycaption(processor, model, images, subject_type, text_style,
                 keep_underscores=keep_underscores,
                 filter_poisons=filter_poisons,
                 trigger_word=trigger_word,
-                allow_synonyms=True,
+                allow_synonyms=allow_synonyms,
                 concept_blacklist=concept_blacklist,
             )
         results.append(text)
@@ -872,15 +873,6 @@ def build_final_caption(
             ]
             if style_tags_gen:
                 tag_sources.append(", ".join(style_tags_gen))
-        elif st_lower == "outfit":
-            outfit_tags_gen = [
-                t for t in gen_tokens
-                if not is_character_detail(t)
-            ]
-            if outfit_tags_gen:
-                tag_sources.append(", ".join(outfit_tags_gen))
-            else:
-                tag_sources.append(", ".join(gen_tokens))
         else:
             if gen_tokens:
                 tag_sources.append(", ".join(gen_tokens))
@@ -902,7 +894,7 @@ def build_final_caption(
                 and wt_clean not in existing
                 and wt_clean not in META_TAG_BLACKLIST
                 and not is_tag_blacklisted(wt_clean, blacklist_set)
-                and (is_style_tag(wt_clean) or not is_character_detail(wt_clean))
+                and is_style_tag(wt_clean)
                 and not is_character_detail(wt_clean)
             ]
         elif st_lower == "concept":
@@ -997,7 +989,6 @@ def caption_dataset(
     
     # Store data for master files (CSV/JSON)
     dataset_captions = {}
-    dataset_dir = missing_images[0].parent if missing_images else None
 
     # Filter out already existing captions if in sidecar mode
     to_process = []
@@ -1008,6 +999,9 @@ def caption_dataset(
                 skipped_count += 1
                 continue
         to_process.append(img_path)
+
+    first_path = to_process[0] if to_process else (missing_images[0] if missing_images else None)
+    dataset_dir = first_path.parent if first_path else None
 
     processed_count = skipped_count
     actual_batch_size = max(1, int(batch_size)) if caption_engine == "JoyCaption (4-bit)" else 1
@@ -1043,6 +1037,7 @@ def caption_dataset(
             except Exception as e:
                 print(f"\nWarning: WD14 tagging failed: {e}")
 
+        batch_done = 0
         try:
             if caption_engine == "JoyCaption (4-bit)":
                 batch_captions = generate_with_joycaption(
@@ -1077,12 +1072,14 @@ def caption_dataset(
 
                 created_count += 1
                 processed_count += 1
+                batch_done += 1
                 if progress_callback:
                     progress_callback(processed_count, total_images, path.name)
 
         except Exception as error:
-            failed_count += len(valid_paths)
-            processed_count += len(valid_paths)
+            remaining = len(valid_paths) - batch_done
+            failed_count += remaining
+            processed_count += remaining
             print(f"\nERROR processing batch: {error}")
             if progress_callback and valid_paths:
                 progress_callback(processed_count, total_images, valid_paths[-1].name)

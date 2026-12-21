@@ -441,3 +441,16 @@ def test_subject_prompt_concept_surrounding_instructions():
     assert "lighting" in prompt_lower
     assert "do not tag the core conceptual subject" in prompt_lower
     assert "trigger word represents" in prompt_lower or "trigger word" in prompt_lower
+
+
+def test_is_composition_or_environment_tag_blocks_clothing_and_anatomy_suffixes():
+    from captioner import is_composition_or_environment_tag
+
+    assert is_composition_or_environment_tag("upper_body") is True
+    assert is_composition_or_environment_tag("white_background") is True
+    assert is_composition_or_environment_tag("brick_wall") is True
+    assert is_composition_or_environment_tag("dress_room") is False
+    assert is_composition_or_environment_tag("skirt_view") is False
+    assert is_composition_or_environment_tag("arm_wall") is False
+    assert is_composition_or_environment_tag("1girl_shot") is False
+

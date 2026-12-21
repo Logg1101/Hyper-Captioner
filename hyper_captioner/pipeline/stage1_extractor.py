@@ -178,7 +178,7 @@ class Stage1Extractor:
         3. Secondary Fused Fallback Parser (comma-separated phrases).
         """
         if not text or not text.strip() or text.strip().lower() in {"none", "n/a", "null", "unknown"}:
-            return {}, "json"
+            return {}, "empty"
 
         # 1. Primary: JSON Parser
         json_facts = self._parse_json(text)

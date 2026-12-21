@@ -224,39 +224,40 @@ class VocabularyNormalizer:
         current_tags = list(tags)
 
         for pair in self.contradictions:
-            item_a = None
-            item_b = None
-            for item in current_tags:
-                norm = item.text.lower().replace("_", " ")
-                if norm == pair[0]:
-                    item_a = item
-                elif norm == pair[1]:
-                    item_b = item
+            items_a = [t for t in current_tags if t.text.lower().replace("_", " ") == pair[0]]
+            items_b = [t for t in current_tags if t.text.lower().replace("_", " ") == pair[1]]
 
-            if item_a is not None and item_b is not None:
-                # Contradiction detected!
-                # If one is locked, keep the locked one
-                if item_a.locked and not item_b.locked:
-                    current_tags.remove(item_b)
-                    continue
-                elif item_b.locked and not item_a.locked:
-                    current_tags.remove(item_a)
-                    continue
+            if not items_a or not items_b:
+                continue
 
-                # Compare source priority
-                prio_a = SOURCE_PRIORITY.get(item_a.source, 0)
-                prio_b = SOURCE_PRIORITY.get(item_b.source, 0)
+            best_a = max(
+                items_a,
+                key=lambda t: (1 if t.locked else 0, SOURCE_PRIORITY.get(t.source, 0), t.confidence),
+            )
+            best_b = max(
+                items_b,
+                key=lambda t: (1 if t.locked else 0, SOURCE_PRIORITY.get(t.source, 0), t.confidence),
+            )
 
+            if best_a.locked and not best_b.locked:
+                loser_ids = {id(t) for t in items_b}
+            elif best_b.locked and not best_a.locked:
+                loser_ids = {id(t) for t in items_a}
+            elif best_a.locked and best_b.locked:
+                continue
+            else:
+                prio_a = SOURCE_PRIORITY.get(best_a.source, 0)
+                prio_b = SOURCE_PRIORITY.get(best_b.source, 0)
                 if prio_a > prio_b:
-                    current_tags.remove(item_b)
+                    loser_ids = {id(t) for t in items_b}
                 elif prio_b > prio_a:
-                    current_tags.remove(item_a)
+                    loser_ids = {id(t) for t in items_a}
+                elif best_a.confidence >= best_b.confidence:
+                    loser_ids = {id(t) for t in items_b}
                 else:
-                    # Compare confidence
-                    if item_a.confidence >= item_b.confidence:
-                        current_tags.remove(item_b)
-                    else:
-                        current_tags.remove(item_a)
+                    loser_ids = {id(t) for t in items_a}
+
+            current_tags = [t for t in current_tags if id(t) not in loser_ids]
 
         return current_tags
 

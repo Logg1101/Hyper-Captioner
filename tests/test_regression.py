@@ -358,3 +358,40 @@ class TestLegacyPresetCompatibilityRegression:
         assert "purple eyes" in result.caption
         assert (img_path.with_suffix(".txt")).exists()
         assert (img_path.with_suffix(".txt")).read_text(encoding="utf-8") == result.caption
+
+
+class TestVocabularyNormalizerContradictions:
+    """Regression tests for VocabularyNormalizer.resolve_contradictions."""
+
+    def test_resolve_contradictions_removes_correct_items_with_duplicates(self):
+        from hyper_captioner.core.types import TagCategory, TagItem
+        from hyper_captioner.vocabulary.normalizer import VocabularyNormalizer
+
+        normalizer = VocabularyNormalizer()
+        # Contradiction pair from default_rules.json (e.g., skirt vs pants/trousers or barefoot vs shoes)
+        normalizer.contradictions = [("skirt", "pants")]
+
+        user_skirt = TagItem(text="skirt", source="user", confidence=1.0, category=TagCategory.CLOTHING, locked=True)
+        wd14_skirt_dup = TagItem(text="skirt", source="wd14", confidence=0.8, category=TagCategory.CLOTHING, locked=False)
+        wd14_pants = TagItem(text="pants", source="wd14", confidence=0.9, category=TagCategory.CLOTHING, locked=False)
+        joy_pants = TagItem(text="pants", source="joycaption", confidence=0.9, category=TagCategory.CLOTHING, locked=False)
+
+        resolved = normalizer.resolve_contradictions([wd14_pants, user_skirt, wd14_skirt_dup, joy_pants])
+        texts = [t.text for t in resolved]
+        assert "skirt" in texts
+        assert "pants" not in texts
+        assert user_skirt in resolved
+
+    def test_resolve_contradictions_preserves_both_when_both_locked(self):
+        from hyper_captioner.core.types import TagCategory, TagItem
+        from hyper_captioner.vocabulary.normalizer import VocabularyNormalizer
+
+        normalizer = VocabularyNormalizer()
+        normalizer.contradictions = [("skirt", "pants")]
+
+        locked_skirt = TagItem(text="skirt", source="user", confidence=1.0, category=TagCategory.CLOTHING, locked=True)
+        locked_pants = TagItem(text="pants", source="user", confidence=0.5, category=TagCategory.CLOTHING, locked=True)
+
+        resolved = normalizer.resolve_contradictions([locked_skirt, locked_pants])
+        assert len(resolved) == 2
+

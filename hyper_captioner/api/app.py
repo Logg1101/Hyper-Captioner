@@ -126,6 +126,12 @@ global_pipeline: Optional[DatasetPipeline] = None
 
 pipeline_lock = threading.Lock()
 
+global_verifier = None
+
+verifier_lock = threading.Lock()
+
+batch_state_lock = threading.Lock()
+
 
 
 batch_state = {
@@ -159,6 +165,21 @@ def get_pipeline(model_source=ModelSource.LOCAL_ONLY, wd14_device=WD14Device.AUT
             global_pipeline = DatasetPipeline(model_source=model_source, wd14_device=wd14_device)
 
         return global_pipeline
+
+
+def get_verifier():
+
+    global global_verifier
+
+    with verifier_lock:
+
+        if global_verifier is None:
+
+            from hyper_captioner.pipeline.verifier import VisualGroundingVerifier
+
+            global_verifier = VisualGroundingVerifier()
+
+        return global_verifier
 
 
 
@@ -1081,23 +1102,11 @@ def api_review_verify(req: VerifyTagRequest):
 
     from PIL import Image
 
-    from hyper_captioner.pipeline.verifier import VisualGroundingVerifier
+    verifier = get_verifier()
 
+    img = Image.open(img_p).convert("RGB")
 
-
-    verifier = VisualGroundingVerifier()
-
-    try:
-
-        img = Image.open(img_p).convert("RGB")
-
-        res = verifier.verify_grounding(img, req.tag)
-
-        return res
-
-    finally:
-
-        verifier.unload()
+    return verifier.verify_grounding(img, req.tag)
 
 
 
@@ -1579,12 +1588,6 @@ def _run_batch_worker(req: BatchStartRequest):
 
 def api_batch_start(req: BatchStartRequest):
 
-    if batch_state["active"]:
-
-        raise HTTPException(status_code=400, detail="A batch job is already running.")
-
-
-
     p = Path(req.dataset_path.strip())
 
     if not p.exists() or not p.is_dir():
@@ -1593,11 +1596,21 @@ def api_batch_start(req: BatchStartRequest):
 
 
 
-    th = threading.Thread(target=_run_batch_worker, args=(req,), daemon=True)
+    with batch_state_lock:
 
-    batch_state["thread"] = th
+        if batch_state["active"]:
 
-    th.start()
+            raise HTTPException(status_code=400, detail="A batch job is already running.")
+
+        batch_state["active"] = True
+
+        batch_state["cancel_requested"] = False
+
+        th = threading.Thread(target=_run_batch_worker, args=(req,), daemon=True)
+
+        batch_state["thread"] = th
+
+        th.start()
 
 
 
@@ -1609,9 +1622,10 @@ def api_batch_start(req: BatchStartRequest):
 
 @app.post("/api/batch/cancel")
 def api_batch_cancel():
-    if not batch_state["active"]:
-        return {"status": "not_running"}
-    batch_state["cancel_requested"] = True
+    with batch_state_lock:
+        if not batch_state["active"]:
+            return {"status": "not_running"}
+        batch_state["cancel_requested"] = True
     return {"status": "cancelling"}
 
 
@@ -1815,16 +1829,18 @@ def api_character_preview(req: CharacterPreviewRequest):
 
 @app.post("/api/character/start")
 def api_character_start(req: CharacterStartRequest):
-    if batch_state["active"]:
-        raise HTTPException(status_code=400, detail="A batch job is already running.")
-
     p = Path(req.dataset_path.strip())
     if not p.exists() or not p.is_dir():
         raise HTTPException(status_code=400, detail="Invalid dataset directory.")
 
-    th = threading.Thread(target=_run_character_batch_worker, args=(req,), daemon=True)
-    batch_state["thread"] = th
-    th.start()
+    with batch_state_lock:
+        if batch_state["active"]:
+            raise HTTPException(status_code=400, detail="A batch job is already running.")
+        batch_state["active"] = True
+        batch_state["cancel_requested"] = False
+        th = threading.Thread(target=_run_character_batch_worker, args=(req,), daemon=True)
+        batch_state["thread"] = th
+        th.start()
 
     return {"status": "started", "mode": "character_tool", "dataset": req.dataset_path}
 
@@ -1889,16 +1905,18 @@ def api_reverse_preview(req: ReversePreviewRequest):
 
 @app.post("/api/reverse/start")
 def api_reverse_start(req: ReverseStartRequest):
-    if batch_state["active"]:
-        raise HTTPException(status_code=400, detail="A batch job is already running.")
-
     p = Path(req.dataset_path.strip())
     if not p.exists() or not p.is_dir():
         raise HTTPException(status_code=400, detail="Invalid dataset directory.")
 
-    th = threading.Thread(target=_run_reverse_batch_worker, args=(req,), daemon=True)
-    batch_state["thread"] = th
-    th.start()
+    with batch_state_lock:
+        if batch_state["active"]:
+            raise HTTPException(status_code=400, detail="A batch job is already running.")
+        batch_state["active"] = True
+        batch_state["cancel_requested"] = False
+        th = threading.Thread(target=_run_reverse_batch_worker, args=(req,), daemon=True)
+        batch_state["thread"] = th
+        th.start()
 
     return {"status": "started", "mode": f"reverse_{req.lora_category}", "dataset": req.dataset_path}
 

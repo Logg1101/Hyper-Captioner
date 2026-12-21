@@ -386,3 +386,22 @@ def test_art_styles_ukiyo_e_rembrandt_end_to_end():
     assert "chiaroscuro" in tags
     assert "kimono" not in tags
     assert "black_hair" not in tags
+
+
+def test_captioner_build_final_caption_style_mode_filters_non_style_wd14():
+    """Style mode WD14 supplement must only include style/rendering/lighting tags, not environment/composition tags."""
+    final = build_final_caption(
+        generated_caption="watercolor_(medium)",
+        wd14_tags=["cel_shading", "indoors", "simple_background", "upper_body", "1girl"],
+        keep_underscores=True,
+        subject_type="Style",
+        quality_boosters=False,
+    )
+    tags = [t.strip() for t in final.split(",")]
+    assert "watercolor_(medium)" in tags
+    assert "cel_shading" in tags
+    assert "indoors" not in tags
+    assert "simple_background" not in tags
+    assert "upper_body" not in tags
+    assert "1girl" not in tags
+

@@ -49,7 +49,7 @@ class BaseCaptionMode(ABC):
                 return False
         if category in self.exclude_categories:
             return False
-        return category in self.include_categories
+        return not self.include_categories or category in self.include_categories
 
     def validate_categories(
         self, categories: List[Union[SemanticCategory, str]]
